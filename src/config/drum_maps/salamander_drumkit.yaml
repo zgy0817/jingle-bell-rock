@@ -1,0 +1,43 @@
+# Salamander Drumkit (SFZ) 实测 MIDI 键位映射
+# 来源: assets/sfz/salamander_drumkit/Salamander Drumkit.sfz
+# 说明: 编曲代码统一使用逻辑名称（如 ride, snare, hihat_pedal），换鼓音源时仅需替换本映射文件。
+
+sfz_path: "assets/sfz/salamander_drumkit/Salamander Drumkit.sfz"
+
+# 核心爵士鼓件映射
+notes:
+  kick: 36              # kick2 (主底鼓，轻踩羽化 Feathering 建议力度 25-45)
+  kick_alt: 35          # kick1 (备选底鼓)
+
+  snare: 38             # snare2 (主军鼓，含 Ghost Note 轻击采样层)
+  snare_alt: 40         # snare1 (备选军鼓，含 Ghost Note)
+  snare_sidestick: 41   # snareStick (跨鼓边/Rim Click，Bossa Nova / 慢爵士常用)
+  snare_off: 39         # snareOFF (松响弦军鼓，偏通鼓/复古爵士音色)
+  snare_off_alt: 37     # snare2OFF
+
+  hihat_closed: 42      # 闭镲（支持半开层级）
+  hihat_pedal: 44       # 踩镲（爵士 2/4 拍核心 Chick 声）
+  hihat_open: 46        # 开镲
+
+  ride: 48              # ride2 (偏温暖深沉的爵士叮叮镲，推荐主用)
+  ride_bell: 49         # ride2Bell (镲帽)
+  ride_crash: 50        # ride2Crash (扫镲/轻炸)
+  ride_bright: 52       # ride1 (较明亮的叮叮镲)
+  ride_bright_bell: 53  # ride1Bell
+
+  tom_low: 43           # loTom (落地通鼓)
+  tom_high: 45          # hiTom (高音通鼓)
+
+  crash_1: 55           # crash1
+  crash_1_choke: 54     # crash1Choke
+  crash_2: 57           # crash2
+  crash_2_choke: 56     # crash2Choke
+  splash: 63            # splash1
+
+# 爵士动态力度参考范围（MIDI 0-127）
+velocity_hints:
+  kick_feather: [22, 42]
+  snare_ghost: [18, 40]
+  snare_comp: [55, 88]
+  ride_swing: [45, 78]
+  hihat_pedal: [45, 70]

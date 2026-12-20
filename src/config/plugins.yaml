@@ -1,0 +1,85 @@
+# 本地音源与 VST3 插件路径注册表（零 DAW 便携配置）
+# 相对路径均相对于工程根目录；如需覆盖为本机其他路径，可新建 config/plugins.local.yaml（已被 .gitignore）。
+
+engines:
+  sfizz_render: "assets/bin/sfizz_render.exe"
+  sfizz_dll: "assets/bin/sfizz.dll"
+
+# 乐器音源（当前全部走 SFZ 零 DAW 路线，后续替换更好音源只需修改此处路径）
+instruments:
+  drums:
+    type: sfz
+    name: "Salamander Drumkit"
+    path: "assets/sfz/salamander_drumkit/Salamander Drumkit.sfz"
+    bright_path: "assets/sfz/salamander_drumkit/Salamander Drumkit Bright.sfz"
+    alt_path: "assets/sfz/salamander_drumkit/ALL.sfz"
+    drum_map: "config/drum_maps/salamander_drumkit.yaml"
+    notes: "已修复 default_path=Samples/，另附 Bright 明亮圣诞爵士预设；后续如需鼓刷可换 Swirly Drums"
+
+  piano:
+    type: sfz
+    name: "Salamander Grand Piano V3"
+    path: "assets/sfz/salamander_grand_piano/Salamander Grand Piano V3.sfz"
+    bright_path: "assets/sfz/salamander_grand_piano/Salamander Grand Piano Bright.sfz"
+    notes: "Yamaha C5 采样，Bright 预设温和清理 260Hz 盒声并提亮 4.2kHz/9.5kHz 颗粒感"
+
+  guitar:
+    type: sfz
+    name: "FreePats EGuitar FSBS Jazz (Bridge)"
+    path: "assets/sfz/eguitar_fsbs_jazz/EGuitarFSBS-jazz SFZ+FLAC-20260807/EGuitarFSBS-jazz bridge 20260807.sfz"
+    notes: "FLAC 无损、双力度层 + 4 轮询防机枪音；混音时建议在 3.5~4.5kHz 以上温和滚降获得空心爵士暖音"
+
+# 混音与母带效果器（全部为免安装便携 64-bit VST3，可直接由 pedalboard / DawDreamer 加载）
+effects:
+  eq_dynamic:
+    name: "TDR Nova"
+    path: "assets/vst3/TDR Nova.vst3"
+    role: "动态 EQ / 通道修频（清理钢琴与吉他中低频打架、柔化高频）"
+
+  comp_master:
+    name: "TDR Kotelnikov"
+    path: "assets/vst3/TDR Kotelnikov.vst3"
+    role: "透明宽带压缩（适合总线胶水压缩与母带动态控制）"
+
+  comp_character:
+    name: "TDR Molotok"
+    path: "assets/vst3/TDR Molotok.vst3"
+    role: "复古染色压缩（适合鼓组平行压缩、给军鼓/吉他加凝聚力）"
+
+  reverb_room:
+    name: "Dragonfly Room Reverb"
+    path: "assets/vst3/DragonflyRoomReverb.vst3"
+    role: "爵士小房间/俱乐部自然空间混响（推荐挂公共发送总线）"
+
+  reverb_early:
+    name: "Dragonfly Early Reflections"
+    path: "assets/vst3/DragonflyEarlyReflections.vst3"
+    role: "早期反射（让近麦干声乐器自然融进同一间录音室）"
+
+  reverb_plate:
+    name: "Dragonfly Plate Reverb"
+    path: "assets/vst3/DragonflyPlateReverb.vst3"
+    role: "洁净板式混响"
+
+  reverb_hall:
+    name: "Dragonfly Hall Reverb"
+    path: "assets/vst3/DragonflyHallReverb.vst3"
+    role: "音乐厅混响（抒情爵士 Ballad 备用）"
+
+  reverb_vintage_plate:
+    name: "TAL-Reverb-4"
+    path: "assets/vst3/TAL-Reverb-4.vst3"
+    role: "80s 复古暖色板式混响（适合军鼓、吉他独奏与柔美光泽）"
+
+  analog_and_master_suite:
+    name: "Airwindows Consolidated"
+    path: "assets/vst3/Airwindows Consolidated.vst3"
+    role: "400+ 开源模拟磁带染色(ToTape)、调音台融合(Console)、母带限幅(ClipOnly2/Monitoring)合集"
+
+# 可选扩展（已下载官方安装包至 assets/_installers/，按需运行后填入系统 VST3 路径）
+optional_installers:
+  guitar_amp_nam:
+    name: "Neural Amp Modeler (NAM) v0.8.2"
+    installer: "assets/_installers/nam/NeuralAmpModeler Installer.exe"
+    default_installed_vst3: "C:/Program Files/Common Files/VST3/NeuralAmpModeler.vst3"
+    role: "AI 音箱头模拟（搭配 ToneHunt 免费 Fender Twin / Roland JC-120 / Polytone 清音模型）"

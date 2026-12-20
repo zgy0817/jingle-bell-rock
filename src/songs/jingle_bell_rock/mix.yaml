@@ -1,0 +1,312 @@
+# 《Jingle Bell Rock》温暖篝火木屋爵士精混配置（声明式混音台）
+# 修改任意通道音量/声像/EQ/压缩/木屋混响发送量后，只需运行：
+#   node scripts/build_song.mjs jingle_bell_rock --stage mix
+# 复用 stems_dry 里的同一套演奏，无需重跑 SFZ 渲染。
+
+profile: "cozy_fireplace_cabin"
+sample_rate: 48000
+
+# 公共空间发送总线：打造“温暖篝火木屋”声场（松木墙近场反射 + 短尾温润木屋房间 + 复古金暖板式混响）
+sends:
+  cabin_er:
+    plugin: "DragonflyEarlyReflections"
+    program: "Home Studio"
+    size_m: 13.0
+    width: 112.0
+    low_cut_hz: 110.0
+    high_cut_hz: 4200.0      # 模拟实木墙面温和吸收尖锐高频，保留温润木质早反射
+    return_gain_db: -4.7
+
+  cabin_room:
+    plugin: "DragonflyRoomReverb"
+    size_m: 10.5
+    predelay_ms: 27.0        # 先听到琴槌，再听到房间
+    decay_s: 1.15
+    diffuse: 82.0
+    width: 118.0
+    early_level: 44.0
+    early_send: 42.0
+    late_level: 72.0
+    low_cut_hz: 155.0
+    low_boost: 54.0
+    boost_freq_hz: 260.0
+    early_damp_hz: 3600.0    # 松木墙温润吸高频特性
+    late_damp_hz: 2400.0
+    high_cut_hz: 4400.0
+    post_warm_shelf_db: 0.5
+    return_gain_db: 2.5
+    piano_duck:
+      key_hz: [880, 4300]
+      range_db: [-45, -30]
+      depth_db: 2.2
+      attack_ms: 5
+      release_ms: 90
+
+  warm_plate:
+    plugin: "TAL-Reverb-4"
+    size: 54.0
+    low_cut_freq: 220.0
+    high_cut_freq: 3900.0    # 柔和 1950s 爵士老唱片丝绒光泽
+    damp: 52.0
+    diffuse: 88.0
+    stereo_width: 98.0
+    modulation_depth: 16.0   # 柔和模拟调制光泽
+    ducking: 18.0            # 乐句密集时板式混响自动微退，留白时温暖泛起！
+    return_gain_db: -1.8
+
+# 钢琴通道（温暖木质爵士三角钢琴：温润松木共鸣、清晰木槌颗粒 + Bridge 2 高八度精准动态去尖刺！）
+piano:
+  stem: "piano.wav"
+  gain_db: 0.8
+  pan: -0.07
+  warm_tape_drive: 0.13      # 模拟复古电子管/磁带话放偶次谐波，突出爵士木质钢琴温润厚度
+  nova_eq:
+    hp_hz: 46.0
+    lp_hz: 15800.0
+    quality: "Precise"
+    bands:
+      - { freq: 350.0,  gain: -1.5, q: 1.25, type: "Bell" }
+      - { freq: 1850.0, gain: 2.4,  q: 0.80, type: "Bell" }
+      - { freq: 3400.0, gain: 0.6,  q: 1.15, type: "Bell" }
+      - { freq: 5200.0, gain: 3.5,  q: 0.70, type: "High Shelf" }
+  # 压缩后、发送前。range_db 为本频带检测电平，gain_db 分别对应轻奏与强奏。
+  dynamic_eq:
+    body:     { hz: [260, 720],   range_db: [-39, -27], gain_db: [0.0, -2.4], attack_ms: 16, release_ms: 135 }
+    upper:    { hz: [880, 1430],  range_db: [-33, -23], gain_db: [0.0, -1.9], attack_ms: 7,  release_ms: 87 }
+    presence: { hz: [1350, 4650], range_db: [-46, -31], gain_db: [4.4, 0.85], attack_ms: 5,  release_ms: 85, onset_db: 1.15 }
+    edge:     { hz: [2700, 5400], range_db: [-46, -37], gain_db: [0.0, -2.7], attack_ms: 3,  release_ms: 92 }
+  kotelnikov:
+    threshold_db: -19.5
+    ratio: 1.5
+    soft_knee_db: 7.0
+    peak_crest_db: 7.0       # 偏 RMS 顺滑感知，保留温暖原声木槌起音呼吸
+    attack_ms: 28.0
+    release_peak_ms: 95.0
+    release_rms_ms: 220.0
+    sc_hp_freq_hz: 95.0
+    dry_wet: 76.0
+    makeup_db: 1.3
+  sends:
+    cabin_er: -11.0
+    cabin_room: -11.5
+    warm_plate: -19.5
+
+# 爵士鼓 7 轨分件精混（各自独立 EQ / 压缩 / 舞台声像 / 木屋发送量，再汇入鼓总线粘合！）
+drums:
+  pieces:
+    kick:
+      stem: "drums_kick.wav"
+      gain_db: 8.5
+      pan: 0.0
+      nova_eq:
+        hp_hz: 36.0
+        lp_hz: 7500.0
+        bands:
+          - { freq: 78.0,   gain: 2.6,  q: 0.85, type: "Bell" } # 暖厚原声爵士底鼓
+          - { freq: 330.0,  gain: -3.2, q: 1.40, type: "Bell" } # 去纸箱闷声
+          - { freq: 2600.0, gain: 2.0,  q: 1.00, type: "Bell" } # 软毡锤头清晰度
+      molotok:
+        thresh_db: -22.0
+        ratio: 3.0
+        mode: 0.25           # Alpha 紧致鼓头瞬态
+        attack_ms: 24.0
+        release_ms: 95.0
+        sc_filter_freq_hz: 85.0
+        drymix: 30.0
+        makeup_db: 1.5
+      sends:
+        cabin_er: -22.0
+        cabin_room: -28.0
+        warm_plate: -60.0 # 低频底鼓不进长混响，保持紧实干净
+
+    snare:
+      stem: "drums_snare.wav"
+      gain_db: 11.2
+      pan: -0.08
+      nova_eq:
+        hp_hz: 95.0
+        bands:
+          - { freq: 205.0,  gain: 2.2,  q: 0.90, type: "Bell" } # 军鼓木腔暖度
+          - { freq: 680.0,  gain: -1.8, q: 1.50, type: "Bell" } # 清理鼻音
+          - { freq: 3400.0, gain: 2.8,  q: 0.95, type: "Bell" } # 幽灵音与鼓棒质感
+          - { freq: 8200.0, gain: 2.2,  q: 0.75, type: "High Shelf" } # 响弦空气感
+      molotok:
+        thresh_db: -24.0
+        ratio: 3.2
+        mode: 0.65           # Sigma 温暖木腔染色，军鼓柔和不刺耳
+        attack_ms: 18.0
+        release_ms: 85.0
+        sc_filter_freq_hz: 130.0
+        drymix: 38.0
+        makeup_db: 1.8
+      sends:
+        cabin_er: -9.5
+        cabin_room: -10.0
+        warm_plate: -15.5 # 复古丝绒光泽让军鼓活起来
+
+    hihat:
+      stem: "drums_hihat.wav"
+      gain_db: 15.2
+      pan: -0.28 # 舞台左偏，与右侧 Ride 形成开阔自然的爵士鼓立体声像
+      nova_eq:
+        hp_hz: 290.0
+        bands:
+          - { freq: 4800.0,  gain: -1.8, q: 1.50, type: "Bell" } # 磨平尖刺感
+          - { freq: 10500.0, gain: 1.9,  q: 0.70, type: "High Shelf" }
+      sends:
+        cabin_er: -14.0
+        cabin_room: -16.5
+        warm_plate: -24.0
+
+    ride:
+      stem: "drums_ride.wav"
+      gain_db: 14.3
+      pan: 0.26 # 舞台右偏，明亮欢快 Ride 1 跃然耳畔
+      nova_eq:
+        hp_hz: 230.0
+        bands:
+          - { freq: 520.0,   gain: -1.8, q: 1.20, type: "Bell" } # 清理铜镲低中频淤积
+          - { freq: 3800.0,  gain: 2.2,  q: 1.00, type: "Bell" } # 清晰木质鼓棒点
+          - { freq: 10000.0, gain: 2.1,  q: 0.70, type: "High Shelf" }
+      sends:
+        cabin_er: -12.5
+        cabin_room: -14.0
+        warm_plate: -22.0
+
+    hitom:
+      stem: "drums_hitom.wav"
+      gain_db: 9.2
+      pan: -0.18
+      nova_eq:
+        hp_hz: 75.0
+        bands:
+          - { freq: 175.0,  gain: 2.4,  q: 0.90, type: "Bell" }
+          - { freq: 460.0,  gain: -2.5, q: 1.30, type: "Bell" }
+          - { freq: 3000.0, gain: 2.0,  q: 1.00, type: "Bell" }
+      sends:
+        cabin_er: -10.5
+        cabin_room: -11.5
+        warm_plate: -18.0
+
+    lotom:
+      stem: "drums_lotom.wav"
+      gain_db: 10.8
+      pan: 0.22
+      nova_eq:
+        hp_hz: 55.0
+        bands:
+          - { freq: 115.0,  gain: 2.5,  q: 0.90, type: "Bell" }
+          - { freq: 360.0,  gain: -2.6, q: 1.30, type: "Bell" }
+          - { freq: 2600.0, gain: 1.8,  q: 1.00, type: "Bell" }
+      sends:
+        cabin_er: -10.5
+        cabin_room: -11.5
+        warm_plate: -18.0
+
+    crashes:
+      stem: "drums_crashes.wav"
+      gain_db: 14.4
+      pan: 0.10
+      nova_eq:
+        hp_hz: 320.0
+        bands:
+          - { freq: 3800.0,  gain: -1.5, q: 1.20, type: "Bell" }
+          - { freq: 10500.0, gain: 3.0,  q: 0.70, type: "High Shelf" } # Splash & 圣诞风铃更晶莹
+      sends:
+        cabin_er: -11.5
+        cabin_room: -10.5
+        warm_plate: -14.0
+
+  # 鼓组总线：把 7 个分件用模拟染色压缩粘合成“一整套在木屋里现场演奏的爵士鼓”
+  bus:
+    gain_db: 0.5
+    # 深色 Ride 的采样电平偏低。推近这句鼓，重新交给亮 Ride 前平滑收回。
+    fader:
+      - [92.10, 0]
+      - [92.70, 2.25]
+      - [93.90, 2.50]
+      - [94.50, 4.10]
+      - [95.94, 4.10]
+      - [96.35, 1.35]
+      - [97.60, 1.25]
+      - [98.15, 0]
+    peak_control:
+      threshold_db: -10.0
+      ratio: 2.6
+      lookahead_ms: 2.0
+      release_ms: 38.0
+      max_cut_db: 4.0
+    molotok:
+      thresh_db: -18.0
+      ratio: 2.2
+      mode: 0.72             # Sigma 复古胶水暖感粘合整套爵士鼓
+      attack_ms: 26.0
+      release_ms: 110.0
+      sc_filter_freq_hz: 110.0
+      drymix: 55.0 # 平行压缩：保留原声瞬态，同时增加现场厚度与凝聚力
+      makeup_db: 1.5
+
+# 母带总线（温暖篝火模拟染色 -> 透明胶水压缩 -> 响度校准与真峰值限幅）
+master:
+  analog_warmth:
+    drive: 0.15              # 温和偶次谐波电子管/磁带暖感，增添爵士木质厚度
+    low_glow_db: 0.45
+    air_sparkle_db: 0.50
+  kotelnikov:
+    threshold_db: -14.0
+    ratio: 1.8
+    soft_knee_db: 6.0
+    attack_ms: 14.0
+    release_peak_ms: 85.0
+    release_rms_ms: 230.0
+    sc_hp_freq_hz: 105.0
+    makeup_db: 0.5
+  target_lufs: -15.0         # 欢快原声圣诞爵士黄金响度（保留充分原声动态与温暖通透感）
+  true_peak_db: -1.4
+  # [秒, dB]。接住 Solo 下行，主歌再现时短暂回落，稍收副歌前的一小节过门。
+  music_fader:
+    - [92.30, 0]
+    - [92.90, 0.70]
+    - [94.55, 1.55]
+    - [95.80, 1.43]
+    - [96.40, 0.57]
+    - [97.10, 0.40]
+    - [98.25, 0]
+    - [100.80, 0]
+    - [102.70, 0.30]
+    - [104.20, 0.30]
+    - [105.60, -0.10]
+    - [106.80, -0.35]
+    - [107.45, -1.00]
+    - [108.55, -1.05]
+    - [109.10, 0]
+    - [109.75, 0.15]
+    - [112.30, 0]
+  tail_fade_sec: 1.65
+  # 开头快速饱和动态曲线（推开雪夜门、眼前一亮见到温暖篝火小屋！前 0.5s 迅速亮起，2 小节平滑满载）
+  intro_swell:
+    start_db: -8.0
+    duration_sec: 3.64       # 132 BPM 前奏前 2 小节正好 3.64s
+    saturation_k: 4.5        # 快速饱和指数系数（非缓慢线性）
+  # 真实暖冬木屋环境音（Wikimedia Public Domain 壁炉实录 + 非周期有机雪夜窗风 + 混响声场融合 + 乐队动态闪避）
+  cabin_ambience:
+    enabled: true
+    fireplace_sample: "assets/ambience/fireplace_crackle_pd.ogg"
+    fireplace_intro_db: -31.0
+    fireplace_mid_db: -37.5
+    fireplace_outro_db: -30.0
+    fireplace_pan: -0.24
+    wind_intro_db: -33.0
+    wind_mid_db: -46.0
+    wind_outro_db: -34.0
+    wind_pan: 0.24
+    intro_hold_sec: 3.2
+    intro_settle_sec: 7.8
+    outro_rise_sec: 8.4
+    tail_solo_sec: 1.15
+    fade_in_sec: 1.15
+    fade_out_sec: 2.65
+    duck_db: 3.2
+    sends:
+      cabin_er: -13.0        # 送入木屋早反射，让壁炉真正“活在同一间木屋里”
+      cabin_room: -18.5

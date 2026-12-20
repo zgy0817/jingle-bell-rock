@@ -1,0 +1,130 @@
+/* ============================================================================
+   Crimson Warm-Winter Christmas Jazz Cabin — Shared Design System
+   Palette: Deep Velvet Crimson + Hearth Amber + Champagne Gold + Winter Pine
+   ============================================================================ */
+:root {
+  --bg-deep: #120709;
+  --bg-cabin: #1a0b0e;
+  --bg-card: rgba(34, 12, 16, 0.76);
+  --bg-card-solid: #210d11;
+  --bg-card-hover: rgba(48, 16, 21, 0.88);
+  --border-warm: rgba(240, 196, 124, 0.25);
+  --border-strong: rgba(251, 191, 36, 0.52);
+
+  --crimson: #9f1239;
+  --crimson-rich: #b91c1c;
+  --crimson-bright: #e11d48;
+  --amber: #f59e0b;
+  --amber-bright: #fbbf24;
+  --gold: #eccb8a;
+  --gold-soft: #fff2d6;
+  --frost: #bae6fd;
+  --frost-dim: rgba(186, 230, 253, 0.72);
+  --spruce: #1e563f;
+  --ember: #ea580c;
+
+  --text-main: #fdf4e7;
+  --text-sub: #dfd0be;
+  --text-muted: #a68d80;
+
+  --font-serif: "Playfair Display", "Noto Serif SC", "Songti SC", Georgia, "Times New Roman", serif;
+  --font-sans: "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", "Cascadia Code", Consolas, "Courier New", monospace;
+
+  --shadow-warm: 0 20px 54px rgba(0, 0, 0, 0.62), 0 0 32px rgba(185, 28, 28, 0.16);
+  --radius-lg: 18px;
+  --radius-md: 12px;
+  --radius-pill: 999px;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg-deep);
+  color: var(--text-main);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: var(--gold);
+  text-decoration: none;
+  transition: color 0.2s ease, opacity 0.2s ease;
+}
+
+a:hover {
+  color: var(--amber-bright);
+}
+
+/* Velvet Crimson + Champagne Gold Glass Buttons */
+.btn-gold {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  border-radius: var(--radius-pill);
+  border: 1px solid rgba(251, 191, 36, 0.62);
+  background: linear-gradient(135deg, rgba(185, 28, 28, 0.68), rgba(217, 119, 6, 0.45));
+  color: var(--gold-soft);
+  font-weight: 600;
+  font-size: 14px;
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 8px 26px rgba(185, 28, 28, 0.32), 0 0 18px rgba(245, 158, 11, 0.16);
+  transition: transform 0.2s ease, background 0.2s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.btn-gold:hover {
+  transform: translateY(-1px);
+  border-color: rgba(254, 240, 138, 0.92);
+  background: linear-gradient(135deg, rgba(220, 38, 38, 0.78), rgba(245, 158, 11, 0.56));
+  box-shadow: 0 12px 32px rgba(220, 38, 38, 0.42), 0 0 24px rgba(251, 191, 36, 0.28);
+  color: #fffbeb;
+}
+
+.btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 16px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-warm);
+  background: rgba(28, 10, 14, 0.72);
+  color: var(--text-sub);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  backdrop-filter: blur(12px);
+  transition: all 0.2s ease;
+}
+
+.btn-ghost:hover {
+  border-color: var(--border-strong);
+  color: var(--gold-soft);
+  background: rgba(56, 16, 22, 0.86);
+}
+
+.btn-ghost.active {
+  border-color: var(--amber-bright);
+  color: var(--gold-soft);
+  background: rgba(185, 28, 28, 0.42);
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+::-webkit-scrollbar-track {
+  background: #14080a;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(236, 203, 138, 0.28);
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(220, 38, 38, 0.58);
+}

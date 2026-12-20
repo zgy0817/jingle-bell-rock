@@ -1,0 +1,8 @@
+# Python 音频混音与声学质检依赖（仅重新离线渲染混音 / 跑音频 Lint 时需要）
+# 只打开根目录 index.html 听歌看 MV、或仅运行 Node.js 编曲与 MIDI Lint 无需安装 Python 依赖。
+numpy>=1.26
+scipy>=1.12
+soundfile>=0.13.1
+pyyaml>=6.0
+pyloudnorm>=0.1.1
+pedalboard>=0.9

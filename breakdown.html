@@ -1,0 +1,2182 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>技术拆解 · Jingle Bell Rock 零 DAW 代码编曲与混音架构</title>
+  <link rel="stylesheet" href="web/styles/theme.css" />
+  <style>
+    html { scroll-behavior: smooth; }
+    body {
+      background:
+        radial-gradient(circle at 14% 5%, rgba(185, 28, 28, 0.14), transparent 42%),
+        radial-gradient(circle at 86% 10%, rgba(245, 158, 11, 0.08), transparent 36%),
+        #12080a;
+      padding-bottom: 118px;
+      line-height: 1.82;
+      font-size: 15px;
+      color: var(--text-sub);
+    }
+
+    /* Sticky Top Navigation */
+    .top-nav {
+      position: sticky;
+      top: 0;
+      z-index: 30;
+      background: rgba(20, 8, 10, 0.90);
+      border-bottom: 1px solid rgba(240, 196, 124, 0.2);
+      backdrop-filter: blur(16px);
+    }
+    .top-nav-inner {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 14px 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .nav-brand { display: flex; align-items: baseline; gap: 12px; }
+    .nav-brand h1 { margin: 0; font-family: var(--font-serif); font-size: 18px; color: var(--gold-soft); }
+    .nav-brand span { font-size: 12.5px; color: var(--text-muted); }
+    .nav-actions { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+    .lang-switch {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px;
+      border-radius: var(--radius-pill);
+      background: rgba(32, 8, 13, 0.86);
+      border: 1px solid rgba(240, 196, 124, 0.28);
+    }
+    .lang-opt {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      padding: 6px 10px;
+      border-radius: var(--radius-pill);
+      cursor: pointer;
+      line-height: 1;
+      transition: background 0.16s ease, color 0.16s ease;
+    }
+    .lang-opt:hover { color: var(--gold-soft); }
+    .lang-opt.active {
+      background: linear-gradient(135deg, rgba(196, 24, 38, 0.88), rgba(217, 119, 6, 0.68));
+      color: #fffbeb;
+    }
+
+    /* Main Reading Column + Left Sticky TOC */
+    .layout {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 38px 28px 48px;
+      display: grid;
+      grid-template-columns: 246px minmax(0, 836px);
+      gap: 36px;
+      align-items: start;
+    }
+
+    /* Left Sticky TOC */
+    .toc {
+      position: sticky;
+      top: 84px;
+      max-height: calc(100vh - 176px);
+      overflow-y: auto;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(240, 196, 124, 0.25) transparent;
+      padding: 18px 14px;
+      border-radius: 16px;
+      background: rgba(30, 11, 15, 0.74);
+      border: 1px solid rgba(240, 196, 124, 0.18);
+    }
+    .toc-title {
+      font-size: 11px;
+      letter-spacing: 1.4px;
+      text-transform: uppercase;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+      padding-left: 4px;
+      font-family: var(--font-mono);
+    }
+    .toc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+    .toc-link {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 7px 10px;
+      border-radius: 9px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-sub);
+      border-left: 2px solid transparent;
+      white-space: nowrap;
+      transition: all 0.18s ease;
+    }
+    .toc-link:hover { background: rgba(255, 255, 255, 0.04); color: var(--text-main); }
+    .toc-link.active {
+      background: rgba(185, 28, 28, 0.26);
+      border-left-color: var(--amber-bright);
+      color: var(--gold-soft);
+    }
+    .toc-num { font-family: var(--font-mono); font-size: 11px; color: var(--amber-bright); flex-shrink: 0; }
+    .toc-sublist {
+      list-style: none;
+      margin: 3px 0 4px 12px;
+      padding: 0 0 0 10px;
+      border-left: 1px solid rgba(240, 196, 124, 0.16);
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+    .toc-sublink {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      padding: 4px 8px;
+      border-radius: 7px;
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--text-muted);
+      white-space: nowrap;
+      transition: all 0.16s ease;
+    }
+    .toc-sublink:hover { color: var(--text-main); background: rgba(255, 255, 255, 0.035); }
+    .toc-sublink.active {
+      color: var(--amber-bright);
+      background: rgba(245, 158, 11, 0.12);
+      font-weight: 600;
+    }
+    .toc-subnum { font-family: var(--font-mono); font-size: 10.5px; opacity: 0.78; flex-shrink: 0; }
+    section.chapter, h3[id] { scroll-margin-top: 86px; }
+    .sec-num {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--amber-bright);
+      margin-right: 8px;
+      padding: 1px 7px;
+      border-radius: 6px;
+      background: rgba(185, 28, 28, 0.28);
+      border: 1px solid rgba(251, 191, 36, 0.3);
+      vertical-align: 1px;
+    }
+
+    /* Hero */
+    .hero {
+      padding: 34px 36px 30px;
+      border-radius: 22px;
+      background: linear-gradient(145deg, rgba(64, 15, 22, 0.85), rgba(24, 9, 13, 0.9));
+      border: 1px solid rgba(251, 191, 36, 0.34);
+      box-shadow: var(--shadow-warm);
+      margin-bottom: 40px;
+    }
+    .hero-kicker {
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      letter-spacing: 1.5px;
+      color: var(--amber-bright);
+      text-transform: uppercase;
+    }
+    .hero h2 {
+      margin: 10px 0 12px;
+      font-family: var(--font-serif);
+      font-size: 28px;
+      line-height: 1.32;
+      color: var(--gold-soft);
+    }
+    .hero p {
+      margin: 0 0 20px;
+      font-size: 14.8px;
+      color: var(--text-sub);
+    }
+    .kpi-row {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .kpi {
+      padding: 13px 14px;
+      border-radius: 12px;
+      background: rgba(16, 6, 8, 0.56);
+      border: 1px solid rgba(240, 196, 124, 0.18);
+    }
+    .kpi-val { font-family: var(--font-mono); font-size: 16px; font-weight: 700; color: var(--amber-bright); }
+    .kpi-lbl { font-size: 12px; color: var(--text-muted); margin-top: 3px; }
+
+    /* Logical Reading Spine / Pipeline Roadmap */
+    .roadmap-box {
+      margin-top: 20px;
+      padding: 16px 18px;
+      border-radius: 14px;
+      background: rgba(14, 5, 8, 0.58);
+      border: 1px solid rgba(240, 196, 124, 0.2);
+    }
+    .roadmap-title {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--gold-soft);
+      margin-bottom: 10px;
+      letter-spacing: 0.3px;
+    }
+    .roadmap-steps {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 8px;
+    }
+    .rm-step {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      padding: 10px 11px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(240, 196, 124, 0.15);
+      text-decoration: none;
+      transition: all 0.16s ease;
+    }
+    .rm-step:hover {
+      background: rgba(185, 28, 28, 0.24);
+      border-color: rgba(251, 191, 36, 0.45);
+      transform: translateY(-1px);
+    }
+    .rm-idx { font-family: var(--font-mono); font-size: 10.5px; color: var(--amber-bright); font-weight: 700; }
+    .rm-name { font-size: 12.8px; font-weight: 700; color: var(--gold-soft); line-height: 1.3; }
+    .rm-sub { font-size: 11.2px; color: var(--text-muted); line-height: 1.4; }
+
+    /* Context Comparison (Fixed Badge Styling — No Awkward Pill Wrap) */
+    .context-vs {
+      margin-top: 18px;
+      padding: 18px 20px;
+      border-radius: 16px;
+      background: rgba(14, 5, 8, 0.62);
+      border: 1px solid rgba(240, 196, 124, 0.22);
+    }
+    .context-vs-title {
+      font-size: 14px;
+      font-weight: 700;
+      color: var(--gold-soft);
+      margin: 0 0 12px;
+    }
+    .vs-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .vs-col {
+      padding: 14px 15px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.025);
+      border: 1px solid rgba(240, 196, 124, 0.14);
+      font-size: 13.3px;
+      line-height: 1.7;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+    }
+    .vs-col.is-code {
+      background: rgba(185, 28, 28, 0.16);
+      border-color: rgba(251, 191, 36, 0.36);
+    }
+    .vs-badge {
+      display: inline-flex;
+      align-items: center;
+      font-family: var(--font-mono);
+      font-size: 11.5px;
+      font-weight: 700;
+      line-height: 1.35;
+      padding: 4px 10px;
+      border-radius: 7px;
+      margin-bottom: 9px;
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text-main);
+      white-space: nowrap;
+      max-width: 100%;
+    }
+    .vs-col.is-code .vs-badge {
+      background: linear-gradient(135deg, #fde68a, #f59e0b);
+      color: #210a06;
+    }
+    .vs-col p { margin: 0; font-size: 13.2px; color: var(--text-sub); }
+
+    /* Chapters */
+    .chapter {
+      margin-bottom: 44px;
+      padding: 32px 36px;
+      border-radius: 22px;
+      background: rgba(27, 10, 14, 0.74);
+      border: 1px solid rgba(240, 196, 124, 0.18);
+      box-shadow: 0 16px 44px rgba(0, 0, 0, 0.34);
+    }
+    .chapter-head {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding-bottom: 16px;
+      margin-bottom: 22px;
+      border-bottom: 1px solid rgba(240, 196, 124, 0.16);
+    }
+    .ch-num {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 700;
+      color: #fffbeb;
+      background: linear-gradient(135deg, #b91c1c, #d97706);
+      padding: 4px 12px;
+      border-radius: var(--radius-pill);
+      white-space: nowrap;
+    }
+    .chapter-head h2 {
+      margin: 0;
+      font-family: var(--font-serif);
+      font-size: 23px;
+      color: var(--gold-soft);
+    }
+    .lead {
+      font-size: 15px;
+      color: var(--text-main);
+      margin-bottom: 20px;
+      padding: 12px 16px;
+      border-radius: 10px;
+      background: rgba(185, 28, 28, 0.12);
+      border-left: 3px solid var(--amber-bright);
+    }
+    h3 {
+      margin: 32px 0 12px;
+      font-size: 17px;
+      color: var(--gold-soft);
+      letter-spacing: 0.2px;
+    }
+    p { margin: 0 0 13px; }
+    strong { color: var(--text-main); font-weight: 600; }
+
+    /* 3-Step Protocol Strip */
+    .proto-strip {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin: 14px 0 20px;
+    }
+    .proto-step {
+      padding: 16px 17px;
+      border-radius: 14px;
+      background: rgba(16, 6, 9, 0.72);
+      border: 1px solid rgba(240, 196, 124, 0.18);
+      position: relative;
+    }
+    .proto-step::after {
+      content: "→";
+      position: absolute;
+      right: -12px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--amber-bright);
+      font-size: 15px;
+      font-weight: 700;
+    }
+    .proto-step:last-child::after { display: none; }
+    .proto-step .ps-k {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--amber-bright);
+      margin-bottom: 5px;
+    }
+    .proto-step h4 { margin: 0 0 6px; font-size: 14.8px; color: var(--gold-soft); }
+    .proto-step p { margin: 0; font-size: 13.2px; line-height: 1.65; color: var(--text-sub); }
+
+    /* Spotlight Grid */
+    .spotlight-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+      margin: 14px 0 20px;
+    }
+    .spot-card {
+      padding: 18px 20px;
+      border-radius: 14px;
+      background: linear-gradient(150deg, rgba(56, 14, 20, 0.68), rgba(20, 8, 11, 0.86));
+      border: 1px solid rgba(251, 191, 36, 0.34);
+    }
+    .spot-tag {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      font-weight: 700;
+      color: #210a06;
+      background: linear-gradient(135deg, #fde68a, #f59e0b);
+      padding: 2px 9px;
+      border-radius: 6px;
+      margin-bottom: 9px;
+    }
+    .spot-card h4 { margin: 0 0 8px; font-size: 16px; color: var(--gold-soft); }
+    .spot-card p { margin: 0 0 8px; font-size: 13.5px; line-height: 1.7; color: var(--text-sub); }
+    .spot-card p:last-child { margin-bottom: 0; }
+
+    /* Structured Parameter Table (ADSR / Spectrum Audit) */
+    .table-wrap {
+      overflow-x: auto;
+      margin: 14px 0 22px;
+      border-radius: 13px;
+      border: 1px solid rgba(240, 196, 124, 0.22);
+      background: rgba(15, 6, 9, 0.78);
+    }
+    table.param-table {
+      width: 100%;
+      table-layout: fixed;
+      border-collapse: collapse;
+      font-size: 12.4px;
+      line-height: 1.55;
+    }
+    table.param-table th {
+      text-align: left;
+      padding: 9px 10px;
+      font-family: var(--font-mono);
+      font-size: 11.2px;
+      font-weight: 700;
+      color: var(--gold-soft);
+      background: rgba(185, 28, 28, 0.22);
+      border-bottom: 1px solid rgba(240, 196, 124, 0.22);
+    }
+    table.param-table td {
+      padding: 8px 10px;
+      border-bottom: 1px solid rgba(240, 196, 124, 0.10);
+      color: var(--text-sub);
+      vertical-align: top;
+      overflow-wrap: anywhere;
+    }
+    table.param-table tr:last-child td { border-bottom: none; }
+    table.param-table td:first-child {
+      font-family: var(--font-mono);
+      font-weight: 700;
+      color: var(--amber-bright);
+    }
+    table.param-table td.mono { font-family: var(--font-mono); font-size: 11.6px; color: var(--text-main); }
+
+    /* 6 VST3 Plugin Cards (Clean 3x2 Grid — Plenty of Breathing Room) */
+    .vst-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      margin: 14px 0 22px;
+    }
+    .vst-pill {
+      padding: 14px 15px;
+      border-radius: 13px;
+      background: rgba(16, 6, 9, 0.74);
+      border: 1px solid rgba(240, 196, 124, 0.2);
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .vst-role {
+      font-size: 11px;
+      font-weight: 700;
+      color: var(--amber-bright);
+    }
+    .vst-name {
+      font-family: var(--font-mono);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--gold-soft);
+      line-height: 1.3;
+    }
+    .vst-why {
+      font-size: 12.6px;
+      color: var(--text-sub);
+      line-height: 1.58;
+    }
+
+    /* Code Block */
+    pre.code-clean {
+      margin: 14px 0 20px;
+      padding: 15px 18px;
+      border-radius: 12px;
+      background: #140709;
+      border: 1px solid rgba(240, 196, 124, 0.2);
+      overflow-x: auto;
+      font-family: var(--font-mono);
+      font-size: 12.4px;
+      line-height: 1.68;
+      color: #f6e7d3;
+    }
+    .tok-cm { color: #9c7e74; }
+    .tok-kw { color: #fb7185; font-weight: 600; }
+    .tok-fn { color: #fde047; }
+    .tok-str { color: #86efac; }
+    .tok-num { color: #93c5fd; }
+
+    /* Info Cards */
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 15px; margin: 14px 0 20px; }
+    .info-card {
+      padding: 17px 19px;
+      border-radius: 14px;
+      background: rgba(16, 6, 9, 0.68);
+      border: 1px solid rgba(240, 196, 124, 0.16);
+      transition: border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+    .info-card.flash-highlight, .harmony-step.flash-highlight, .tl-item.flash-highlight {
+      border-color: var(--amber-bright) !important;
+      box-shadow: 0 0 26px rgba(251, 191, 36, 0.44) !important;
+    }
+    .info-card h4 { margin: 0 0 8px; font-size: 15px; color: var(--gold-soft); }
+    .info-card p { margin: 0 0 10px; font-size: 13.6px; line-height: 1.7; }
+    .info-card p:last-child { margin-bottom: 0; }
+
+    /* Clickable Play Chip */
+    .play-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 12px;
+      border-radius: var(--radius-pill);
+      border: 1px solid rgba(251, 191, 36, 0.45);
+      background: rgba(185, 28, 28, 0.24);
+      color: var(--gold-soft);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      margin: 3px 5px 3px 0;
+    }
+    .play-chip:hover {
+      background: rgba(220, 38, 38, 0.5);
+      border-color: var(--amber-bright);
+      color: #fffbeb;
+      transform: translateY(-1px);
+    }
+    .play-chip.playing {
+      background: linear-gradient(135deg, #dc2626, #f59e0b);
+      color: #fffbeb;
+      border-color: #fef08a;
+      box-shadow: 0 0 16px rgba(251, 191, 36, 0.55);
+    }
+
+    /* Section Map Pills */
+    .song-map { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 9px; margin: 14px 0 24px; }
+    .map-pill {
+      text-align: left;
+      padding: 10px 12px;
+      border-radius: 11px;
+      border: 1px solid rgba(240, 196, 124, 0.18);
+      background: rgba(16, 6, 9, 0.72);
+      color: var(--text-sub);
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .map-pill:hover { border-color: var(--amber); background: rgba(185, 28, 28, 0.24); transform: translateY(-1px); }
+    .map-pill.playing { border-color: var(--amber-bright); background: rgba(185, 28, 28, 0.42); }
+    .mp-top { display: flex; justify-content: space-between; font-family: var(--font-mono); font-size: 11.5px; color: var(--amber-bright); margin-bottom: 3px; }
+    .mp-zh { font-size: 13px; font-weight: 600; color: var(--gold-soft); }
+    .mp-bars { font-family: var(--font-mono); font-size: 10.5px; color: var(--text-muted); margin-top: 2px; }
+
+    /* Harmony Flow */
+    .harmony-flow { display: flex; flex-direction: column; gap: 11px; margin: 14px 0 22px; }
+    .harmony-step {
+      display: grid;
+      grid-template-columns: 148px minmax(0, 1fr) auto;
+      gap: 15px;
+      align-items: center;
+      padding: 13px 17px;
+      border-radius: 13px;
+      background: rgba(16, 6, 9, 0.70);
+      border: 1px solid rgba(240, 196, 124, 0.16);
+      border-left: 3px solid var(--crimson-bright);
+    }
+    .hs-label strong { display: block; font-size: 13.8px; color: var(--gold-soft); }
+    .hs-label span { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); }
+    .chord-ribbon { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-family: var(--font-mono); font-size: 12.2px; margin-bottom: 5px; }
+    .ch-node { padding: 2px 8px; border-radius: 6px; background: rgba(255, 255, 255, 0.06); border: 1px solid rgba(240, 196, 124, 0.2); color: var(--text-main); }
+    .ch-node.pivot { background: rgba(185, 28, 28, 0.44); border-color: rgba(251, 191, 36, 0.62); color: #fef08a; font-weight: 700; }
+    .ch-arr { color: var(--text-muted); font-size: 11px; }
+    .hs-note { margin: 0; font-size: 13.2px; color: var(--text-sub); }
+
+    /* Dual-View Fills Switcher */
+    .fills-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin: 32px 0 12px;
+    }
+    .fills-header h3 { margin: 0; }
+    .tab-bar {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: var(--radius-pill);
+      background: rgba(16, 6, 9, 0.85);
+      border: 1px solid var(--border-warm);
+    }
+    .tab-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-sub);
+      font-size: 12.8px;
+      font-weight: 600;
+      padding: 6px 14px;
+      border-radius: var(--radius-pill);
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .tab-btn.active { background: linear-gradient(135deg, #b91c1c, #d97706); color: #fffbeb; }
+    .fill-panel { display: none; }
+    .fill-panel.active { display: block; }
+
+    /* Timeline List */
+    .fill-timeline {
+      position: relative;
+      padding-left: 22px;
+      border-left: 2px solid rgba(251, 191, 36, 0.28);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      margin: 14px 0 20px;
+    }
+    .tl-item {
+      position: relative;
+      padding: 12px 16px;
+      border-radius: 13px;
+      background: rgba(16, 6, 9, 0.70);
+      border: 1px solid rgba(240, 196, 124, 0.16);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .tl-item::before {
+      content: "";
+      position: absolute;
+      left: -28px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: var(--amber-bright);
+      box-shadow: 0 0 10px var(--amber);
+    }
+    .tl-main { flex: 1; min-width: 240px; }
+    .tl-top { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; margin-bottom: 4px; }
+    .tl-time { font-family: var(--font-mono); font-size: 12px; font-weight: 700; color: var(--amber-bright); }
+    .tl-title { font-size: 14.2px; font-weight: 700; color: var(--gold-soft); }
+    .tl-desc { font-size: 13.2px; color: var(--text-sub); }
+
+    /* Humanize Bullet Grid */
+    .clean-list {
+      list-style: none;
+      margin: 14px 0 8px;
+      padding: 0;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .clean-list li {
+      padding: 14px 16px;
+      border-radius: 12px;
+      background: rgba(16, 6, 9, 0.62);
+      border: 1px solid rgba(240, 196, 124, 0.14);
+      font-size: 13.4px;
+      line-height: 1.68;
+    }
+    .clean-list li strong { display: block; color: var(--gold-soft); margin-bottom: 4px; font-size: 14px; }
+
+    /* Dual Dynamic Staircase Chart */
+    .arc-legend {
+      display: flex;
+      gap: 18px;
+      font-size: 12px;
+      font-family: var(--font-mono);
+      color: var(--text-sub);
+      margin: 10px 0 -8px;
+    }
+    .arc-legend span { display: inline-flex; align-items: center; gap: 6px; }
+    .arc-swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+    .arc-swatch.p { background: #f59e0b; }
+    .arc-swatch.d { background: #dc2626; }
+    .arc-chart {
+      display: grid;
+      grid-template-columns: repeat(10, minmax(0, 1fr));
+      gap: 8px;
+      padding: 20px 14px 14px;
+      border-radius: 14px;
+      background: rgba(15, 6, 9, 0.82);
+      border: 1px solid rgba(240, 196, 124, 0.2);
+      margin: 14px 0 22px;
+    }
+    .arc-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 5px;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 10px;
+      padding: 6px 2px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .arc-col:hover { background: rgba(185, 28, 28, 0.22); border-color: rgba(251, 191, 36, 0.35); }
+    .arc-col.playing { background: rgba(185, 28, 28, 0.42); border-color: var(--amber-bright); }
+    .arc-val { font-family: var(--font-mono); font-size: 10px; font-weight: 700; display: flex; gap: 4px; line-height: 1; }
+    .arc-val i { font-style: normal; }
+    .arc-val .v-p { color: #fde68a; }
+    .arc-val .v-d { color: #fca5a5; }
+    .arc-bars-pair { display: flex; align-items: flex-end; gap: 3px; }
+    .arc-bar-track {
+      width: 11px;
+      height: 112px;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.05);
+      display: flex;
+      align-items: flex-end;
+      overflow: hidden;
+    }
+    .arc-bar-fill { width: 100%; border-radius: 5px 5px 0 0; }
+    .arc-bar-fill.is-piano { background: linear-gradient(180deg, #fef08a, #d97706); }
+    .arc-bar-fill.is-drum { background: linear-gradient(180deg, #f87171, #991b1b); }
+    .arc-col.is-high .arc-bar-fill.is-drum { background: linear-gradient(180deg, #fb923c, #b91c1c); }
+    .arc-col.is-peak .arc-bar-fill.is-drum {
+      background: linear-gradient(180deg, #fde047, #f59e0b, #dc2626);
+      box-shadow: 0 0 12px rgba(245, 158, 11, 0.55);
+    }
+    .arc-col.is-peak .arc-val .v-d { color: var(--amber-bright); }
+    .arc-name { font-size: 11px; font-weight: 600; color: var(--gold-soft); }
+    .arc-time { font-family: var(--font-mono); font-size: 10px; color: var(--text-muted); }
+
+    /* Drum Loop & Beat Sequence */
+    .beat-legend {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      padding: 11px 15px;
+      border-radius: 12px;
+      background: rgba(16, 6, 9, 0.72);
+      border: 1px solid rgba(240, 196, 124, 0.18);
+      font-family: var(--font-mono);
+      font-size: 12px;
+      color: var(--text-sub);
+      margin: 12px 0 15px;
+    }
+    .beat-pill {
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(240, 196, 124, 0.18);
+      color: var(--text-main);
+    }
+    .beat-pill.is-accent {
+      background: rgba(185, 28, 28, 0.42);
+      border-color: rgba(251, 191, 36, 0.56);
+      color: #fef08a;
+      font-weight: 700;
+    }
+    .drum-loop-flow { display: flex; flex-direction: column; gap: 11px; margin: 14px 0 22px; }
+    .dl-row {
+      display: grid;
+      grid-template-columns: 148px minmax(0, 1fr) auto;
+      gap: 14px;
+      align-items: start;
+      padding: 13px 17px;
+      border-radius: 13px;
+      background: rgba(16, 6, 9, 0.70);
+      border: 1px solid rgba(240, 196, 124, 0.16);
+      border-left: 3px solid var(--crimson-bright);
+    }
+    .dl-row.is-peak {
+      border-left-color: var(--amber-bright);
+      background: linear-gradient(145deg, rgba(64, 15, 22, 0.62), rgba(16, 6, 9, 0.80));
+    }
+    .dl-head strong { display: block; font-size: 13.8px; color: var(--gold-soft); }
+    .dl-head span { display: block; font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+    .dl-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+    .dl-tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 2px 8px;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1px solid rgba(240, 196, 124, 0.2);
+      color: var(--gold-soft);
+    }
+    .dl-tag.vel {
+      background: rgba(245, 158, 11, 0.15);
+      border-color: rgba(251, 191, 36, 0.36);
+      color: #fde68a;
+    }
+    .dl-desc { margin: 0; font-size: 13.2px; line-height: 1.68; color: var(--text-sub); }
+
+    /* Stereo Soundstage (Ample vertical space so zero labels overlap) */
+    .stage-diagram {
+      position: relative;
+      height: 252px;
+      border-radius: 16px;
+      background:
+        radial-gradient(ellipse at 50% 95%, rgba(185, 28, 28, 0.24), transparent 65%),
+        linear-gradient(180deg, rgba(20, 7, 11, 0.92), rgba(30, 10, 14, 0.94));
+      border: 1px solid rgba(240, 196, 124, 0.22);
+      margin: 14px 0 22px;
+      overflow: hidden;
+    }
+    .stage-axis {
+      position: absolute;
+      left: 20px;
+      right: 20px;
+      bottom: 11px;
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      border-top: 1px dashed rgba(240, 196, 124, 0.22);
+      padding-top: 6px;
+    }
+    .stage-node {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      padding: 5px 10px;
+      border-radius: 9px;
+      background: rgba(34, 10, 15, 0.92);
+      border: 1px solid rgba(251, 191, 36, 0.42);
+      text-align: center;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+    }
+    .stage-node.is-piano {
+      border-color: #fef08a;
+      background: linear-gradient(135deg, rgba(185, 28, 28, 0.52), rgba(34, 10, 15, 0.94));
+    }
+    .stage-node.is-amb {
+      border-style: dashed;
+      border-color: rgba(125, 211, 252, 0.55);
+      background: rgba(18, 20, 32, 0.88);
+    }
+    .stage-node .sn-name { font-size: 12px; font-weight: 700; color: var(--gold-soft); white-space: nowrap; }
+    .stage-node.is-amb .sn-name { color: #bae6fd; }
+    .stage-node .sn-pan { font-family: var(--font-mono); font-size: 10.5px; color: var(--amber-bright); white-space: nowrap; }
+
+    /* Mix Cards */
+    .mix-why-list { display: flex; flex-direction: column; gap: 13px; margin: 14px 0 20px; }
+    .mix-why {
+      padding: 17px 20px;
+      border-radius: 14px;
+      background: rgba(16, 6, 9, 0.70);
+      border: 1px solid rgba(240, 196, 124, 0.16);
+    }
+    .mix-why h4 {
+      margin: 0 0 9px;
+      font-size: 15.2px;
+      color: var(--gold-soft);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .mix-tag {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      padding: 3px 9px;
+      border-radius: 7px;
+      background: rgba(245, 158, 11, 0.16);
+      border: 1px solid rgba(251, 191, 36, 0.36);
+      color: #fde68a;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .mix-why p { margin: 0 0 8px; font-size: 13.7px; line-height: 1.74; }
+    .mix-why p:last-child { margin-bottom: 0; }
+
+    /* Chapter 5 Takeaways */
+    .takeaways { display: flex; flex-direction: column; gap: 13px; margin-top: 14px; }
+    .takeaway {
+      display: grid;
+      grid-template-columns: 44px minmax(0, 1fr);
+      gap: 14px;
+      align-items: start;
+      padding: 17px 20px;
+      border-radius: 14px;
+      background: linear-gradient(145deg, rgba(44, 12, 18, 0.72), rgba(18, 7, 10, 0.86));
+      border: 1px solid rgba(251, 191, 36, 0.24);
+    }
+    .tk-idx {
+      width: 38px;
+      height: 38px;
+      border-radius: 10px;
+      background: rgba(185, 28, 28, 0.42);
+      border: 1px solid rgba(251, 191, 36, 0.42);
+      color: var(--amber-bright);
+      font-family: var(--font-mono);
+      font-size: 14px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .takeaway h4 { margin: 0 0 5px; font-size: 15.2px; color: var(--gold-soft); }
+    .takeaway p { margin: 0; font-size: 13.7px; color: var(--text-sub); line-height: 1.72; }
+
+    /* Sticky Bottom Audio Dock */
+    .audio-dock {
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      z-index: 40;
+      background: rgba(22, 8, 11, 0.94);
+      border-top: 1px solid rgba(251, 191, 36, 0.36);
+      backdrop-filter: blur(18px);
+      box-shadow: 0 -10px 36px rgba(0, 0, 0, 0.65);
+    }
+    .audio-dock-inner {
+      max-width: 1160px;
+      margin: 0 auto;
+      padding: 11px 28px;
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 16px;
+    }
+    .dock-controls { display: flex; align-items: center; gap: 8px; }
+    .dock-play {
+      width: 38px;
+      height: 38px;
+      border-radius: 50%;
+      border: 1px solid rgba(254, 240, 138, 0.72);
+      background: linear-gradient(135deg, #dc2626, #d97706);
+      color: #fffbeb;
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .dock-stop {
+      padding: 6px 10px;
+      border-radius: var(--radius-pill);
+      border: 1px solid var(--border-warm);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-sub);
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .dock-stop:hover { color: var(--text-main); border-color: var(--border-strong); }
+    .dock-center { display: flex; flex-direction: column; gap: 4px; }
+    .dock-meta { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 13px; }
+    .dock-now { color: var(--gold-soft); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .dock-right-meta { display: flex; align-items: center; gap: 10px; font-family: var(--font-mono); font-size: 11.5px; color: var(--amber-bright); white-space: nowrap; }
+    #bdSeekBar { width: 100%; accent-color: #dc2626; cursor: pointer; }
+    .dock-opts { display: flex; align-items: center; gap: 12px; font-size: 12.5px; color: var(--text-sub); white-space: nowrap; }
+    .dock-opts label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+
+    @media (max-width: 1020px) {
+      .layout { grid-template-columns: 1fr; padding: 24px 18px; }
+      .toc { display: none; }
+      .chapter, .hero { padding: 24px 20px; }
+      .spotlight-2, .proto-strip, .grid-2, .clean-list, .vs-grid { grid-template-columns: 1fr; }
+      .proto-step::after { display: none; }
+      .vst-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .roadmap-steps { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .harmony-step, .dl-row { grid-template-columns: 1fr; }
+      .kpi-row, .song-map { grid-template-columns: repeat(2, 1fr); }
+      .arc-chart { overflow-x: auto; }
+      .audio-dock-inner { grid-template-columns: auto 1fr; }
+      .dock-opts { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <audio id="bdAudio" src="Jingle_Bell_Rock_Final.mp3" preload="auto"></audio>
+
+  <header class="top-nav">
+    <div class="top-nav-inner">
+      <div class="nav-brand">
+        <h1>Jingle Bell Rock · 制作拆解</h1>
+        <span>零 DAW 代码编曲、SFZ 音色包络与 VST3 混音文档</span>
+      </div>
+      <div class="nav-actions">
+        <div class="lang-switch" role="group" aria-label="Language / 语言切换">
+          <button class="lang-opt active" data-set-lang="zh">中</button>
+          <button class="lang-opt" data-set-lang="en">EN</button>
+        </div>
+        <a id="backToMvBtn" href="index.html" class="btn-gold">← 返回氛围空间</a>
+      </div>
+    </div>
+  </header>
+
+  <div class="layout">
+    <!-- Left Sticky Table of Contents -->
+    <aside class="toc">
+      <div class="toc-title">目录 · Contents</div>
+      <ul class="toc-list">
+        <li>
+          <a class="toc-link active" href="#ch1"><span class="toc-num">01</span>工程架构与音源塑形</a>
+          <ul class="toc-sublist">
+            <li><a class="toc-sublink" href="#ch1-1"><span class="toc-subnum">1.1</span>三段式数据流链路</a></li>
+            <li><a class="toc-sublink" href="#ch1-2"><span class="toc-subnum">1.2</span>SFZ ADSR 与力度滤波</a></li>
+            <li><a class="toc-sublink" href="#ch1-3"><span class="toc-subnum">1.3</span>6 个 VST3 效果器分工</a></li>
+            <li><a class="toc-sublink" href="#ch1-4"><span class="toc-subnum">1.4</span>四层自动化质检 Lint</a></li>
+          </ul>
+        </li>
+        <li>
+          <a class="toc-link" href="#ch2"><span class="toc-num">02</span>钢琴编排与物理演奏</a>
+          <ul class="toc-sublist">
+            <li><a class="toc-sublink" href="#ch2-1"><span class="toc-subnum">2.1</span>功能性爵士和声连接</a></li>
+            <li><a class="toc-sublink" href="#ch2-2"><span class="toc-subnum">2.2</span>桥段织体与高音减密</a></li>
+            <li><a class="toc-sublink" href="#ch2-3"><span class="toc-subnum">2.3</span>加花技法（双视图）</a></li>
+            <li><a class="toc-sublink" href="#ch2-4"><span class="toc-subnum">2.4</span>演奏物理与力度弧</a></li>
+          </ul>
+        </li>
+        <li>
+          <a class="toc-link" href="#ch3"><span class="toc-num">03</span>鼓组协同与双轨动态</a>
+          <ul class="toc-sublist">
+            <li><a class="toc-sublink" href="#ch3-1"><span class="toc-subnum">3.1</span>钢琴 × 鼓力度阶梯</a></li>
+            <li><a class="toc-sublink" href="#ch3-2"><span class="toc-subnum">3.2</span>10 段落 Loop 与减密</a></li>
+            <li><a class="toc-sublink" href="#ch3-3"><span class="toc-subnum">3.3</span>钢鼓节奏锁定节点</a></li>
+            <li><a class="toc-sublink" href="#ch3-4"><span class="toc-subnum">3.4</span>鼓手四肢物理模型</a></li>
+          </ul>
+        </li>
+        <li>
+          <a class="toc-link" href="#ch4"><span class="toc-num">04</span>混音、环境声与母带</a>
+          <ul class="toc-sublist">
+            <li><a class="toc-sublink" href="#ch4-1"><span class="toc-subnum">4.1</span>VST3 与自研 DSP 分工</a></li>
+            <li><a class="toc-sublink" href="#ch4-2"><span class="toc-subnum">4.2</span>立体声舞台声像分布</a></li>
+            <li><a class="toc-sublink" href="#ch4-3"><span class="toc-subnum">4.3</span>通道 EQ、压缩与混响</a></li>
+            <li><a class="toc-sublink" href="#ch4-4"><span class="toc-subnum">4.4</span>环境声融合与实测验收</a></li>
+          </ul>
+        </li>
+        <li>
+          <a class="toc-link" href="#ch5"><span class="toc-num">05</span>AI 代码编曲通用经验</a>
+        </li>
+      </ul>
+    </aside>
+
+    <main>
+      <!-- =================================================================== -->
+      <!-- HERO: OVERVIEW + LOGICAL PIPELINE SPINE -->
+      <!-- =================================================================== -->
+      <section class="hero">
+        <div class="hero-kicker">Audio Engineering Spec</div>
+        <h2>零 DAW 代码编曲：从符号乐谱、SFZ 包络到 VST3 混音的完整实现</h2>
+        <p>
+          本工程不依赖任何桌面 DAW 软件，用纯代码完成了这首 151.6 秒爵士乐从作曲、演奏建模、音色包络调校到多轨混音与 3D 可视化的全过程。
+          全文按<strong>声音实际诞生的先后顺序</strong>组织：先讲底层的渲染架构与音色塑形，再拆解钢琴与鼓组的乐谱设计及动态协同，最后落到多轨混音、实录环境声融合与实测频谱验收。
+        </p>
+
+        <div class="kpi-row">
+          <div class="kpi"><div class="kpi-val">2 套音源 + 6 VST3</div><div class="kpi-lbl">免费工具链 · 自定义 ADSR/滤波</div></div>
+          <div class="kpi"><div class="kpi-val">81 Bars · 132 BPM</div><div class="kpi-lbl">D Major · Swing 0.64</div></div>
+          <div class="kpi"><div class="kpi-val">1,575 键 + 1,061 击</div><div class="kpi-lbl">8 轨独立分件 + 双轨动态弧</div></div>
+          <div class="kpi"><div class="kpi-val" id="kpiLufs">-15.18 LUFS</div><div class="kpi-lbl">48kHz / 320 kbps · MP3 -1.29 dBTP</div></div>
+        </div>
+
+        <div class="roadmap-box">
+          <div class="roadmap-title">全篇逻辑主线（按音频信号流向阅读，点击直达）</div>
+          <div class="roadmap-steps">
+            <a class="rm-step" href="#ch1">
+              <span class="rm-idx">STEP 01</span>
+              <span class="rm-name">架构与音色源头</span>
+              <span class="rm-sub">MIDI/SFZ/VST3 链路与 ADSR 包络</span>
+            </a>
+            <a class="rm-step" href="#ch2">
+              <span class="rm-idx">STEP 02</span>
+              <span class="rm-name">钢琴乐谱与演奏</span>
+              <span class="rm-sub">和声、高音减密、物理人性化</span>
+            </a>
+            <a class="rm-step" href="#ch3">
+              <span class="rm-idx">STEP 03</span>
+              <span class="rm-name">鼓组与双轨动态</span>
+              <span class="rm-sub">钢琴×鼓力度同步与 10 段 Loop</span>
+            </a>
+            <a class="rm-step" href="#ch4">
+              <span class="rm-idx">STEP 04</span>
+              <span class="rm-name">混音与环境融合</span>
+              <span class="rm-sub">EQ/压缩/混响、实录壁炉与频谱验收</span>
+            </a>
+            <a class="rm-step" href="#ch5">
+              <span class="rm-idx">STEP 05</span>
+              <span class="rm-name">AI 音乐通用经验</span>
+              <span class="rm-sub">Agentic Coding 做音乐的 6 条范式</span>
+            </a>
+          </div>
+        </div>
+
+        <div class="context-vs">
+          <div class="context-vs-title">为什么选择“符号代码 + 离线 DSP”这条技术路线？</div>
+          <div class="vs-grid">
+            <div class="vs-col">
+              <span class="vs-badge">传统 DAW</span>
+              <p>
+                自由度高，但依赖重型桌面软件与手动绘制包络；改动局部乐句、复用演奏规则或做自动化回归测试的成本较高。
+              </p>
+            </div>
+            <div class="vs-col">
+              <span class="vs-badge">音频扩散模型</span>
+              <p>
+                输入提示词即可生成波形，但属于不可控黑盒：无法精准偏移某个切分音、单独调整某一轨力度，也无法输出 8 轨无损干声做精细混音。
+              </p>
+            </div>
+            <div class="vs-col is-code">
+              <span class="vs-badge">本工程：代码编曲 + DSP</span>
+              <p>
+                乐谱、演奏规则、SFZ 音色包络与混音参数都保存在工程里。固定随机种子可复现 MIDI 演奏，鼓件采样则保留同一力度层内的随机轮换。
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- CHAPTER 1: PIPELINE, SFZ ADSR/FILTER & VST3 ARCHITECTURE -->
+      <!-- =================================================================== -->
+      <section id="ch1" class="chapter">
+        <div class="chapter-head">
+          <span class="ch-num">01</span>
+          <h2>工程架构与音色源头：数据流、SFZ ADSR 与 VST3 分工</h2>
+        </div>
+
+        <p class="lead">
+          在讨论具体音符之前，先厘清声音如何被计算机合成与处理：本工程将<strong>“写指令（MIDI）→ 合成干声（SFZ）→ 处理音频（VST3）”</strong>拆为三个独立阶段，并在 SFZ 采样层率先通过 ADSR 包络与力度滤波定型音色，而不是把所有音色问题都留给后期 EQ 硬修。
+        </p>
+
+        <h3 id="ch1-1"><span class="sec-num">1.1</span>三段式数据流链路（MIDI、SFZ 与 VST3 职责分离）</h3>
+        <div class="proto-strip">
+          <div class="proto-step">
+            <div class="ps-k">阶段 1 · MIDI（纯控制事件）</div>
+            <h4>Node.js 生成钢琴与鼓组 MIDI</h4>
+            <p><code>full.mid</code> 含指挥轨、钢琴轨与鼓组轨。除了音符起止和力度，还写入速度、拍号、CC64 踏板等控制信息。钢琴和 7 个鼓件另存为分轨 MIDI。</p>
+          </div>
+          <div class="proto-step">
+            <div class="ps-k">阶段 2 · SFZ（采样合成干声）</div>
+            <h4>sfizz 离线渲染 8 轨干声与整鼓参考</h4>
+            <p><code>sfizz</code> 加载定制 SFZ 补丁，渲染 1 轨钢琴和 7 轨分件鼓（48 kHz）。另导出整套鼓的干声供对照，精混只用前 8 轨。</p>
+          </div>
+          <div class="proto-step">
+            <div class="ps-k">阶段 3 · VST3（离线音频矩阵）</div>
+            <h4>Python pedalboard 驱动插件</h4>
+            <p>按 <code>mix.yaml</code> 调用 6 种原生 VST3，搭配 Python 动态 EQ、推子自动化与真峰值限幅。缺少插件时有内置 DSP 回退。</p>
+          </div>
+        </div>
+
+        <p>
+          已有干声分轨时，执行 <code>--stage mix</code> 即可重做均衡、压缩、空间与自动化。若改变演奏音符或力度，需先重新渲染相应分轨。
+        </p>
+
+        <h3 id="ch1-2"><span class="sec-num">1.2</span>源头音色塑形：SFZ ADSR 包络与力度/键位低通滤波</h3>
+        <p>
+          第二次桥段转入高八度，琴槌与镲片的起音容易挤在同一频段。轻奏时要听清触键，强奏时则要收住高音的硬边。
+          为此，我们在 SFZ 采样定义层为钢琴和 7 个鼓件分别加入了可复现的 <strong>ADSR 音量包络</strong>与<strong>2 阶低通滤波器（<code>lpf_2p</code>）</strong>：
+        </p>
+
+        <div class="spotlight-2">
+          <div class="spot-card">
+            <span class="spot-tag">钢琴 · Salamander Grand Piano WarmJazz.sfz</span>
+            <h4>用 ADSR + 力度/键位滤波塑造温润木质三角琴</h4>
+            <p>
+              <strong>ADSR 音量包络</strong>　起音基值 <code>ampeg_attack=3.5ms</code>，力度修正 <code>ampeg_vel2attack=−2.8ms</code>。按这两个参数，最大力度对应 0.7 ms。衰减 <code>12s</code>，延音 <code>14%</code>，释音基值 <code>0.45s</code>，曲线 <code>release_shape=−3.2</code>，同时受 CC72 控制。
+            </p>
+            <p>
+              <strong>动态低通滤波</strong>解决“既要温润又要清晰”的矛盾：<code>cutoff=4400Hz</code> 搭配力度追踪 <code>fil_veltrack=4200</code>（单位为音分，弹得越重滤波器越打开）与键位负追踪 <code>fil_keytrack=-14</code>（以中央 C=60 为基准，音高越高截止频率适度收敛），再补 <code>215Hz +1.0dB</code> 琴身共鸣与 <code>3600Hz -0.6dB</code> 微修，琴槌噪声补丁初值为 <code>0.32</code>，钢琴 MIDI 起始写入 <code>CC21=42</code>。
+            </p>
+          </div>
+          <div class="spot-card">
+            <span class="spot-tag">鼓组 · 7 套自动派生 *_jazz.sfz</span>
+            <h4>按 7 个鼓件分别收敛瞬态与铜镲毛刺</h4>
+            <p>
+              开源真鼓库 <strong>Salamander Drumkit</strong> 原生按 7 件拆分。构建脚本 <code>setup_assets.mjs</code> 会自动基于原始 SFZ 注入每件专属的 <code>&lt;global&gt;</code> ADSR 与力度滤波头，生成 <code>kick_jazz.sfz</code> 至 <code>crashes_jazz.sfz</code>。
+            </p>
+            <p>
+              底鼓与通鼓用 <code>ampeg_hold + ampeg_decay</code> 收紧尾音。军鼓起音基值 <code>1.5ms</code>，最大力度修正 −1 ms。踩镲、Ride、吊镲的低通基频分别是 <code>7.6 / 6.6 / 7.8 kHz</code>，其中 Ride 另在 <code>4.2 kHz</code> 收低 1.5 dB。
+            </p>
+          </div>
+        </div>
+
+        <div class="table-wrap">
+          <table class="param-table">
+            <colgroup>
+              <col style="width:18%;" />
+              <col style="width:14%;" />
+              <col style="width:22%;" />
+              <col style="width:23%;" />
+              <col style="width:23%;" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th>SFZ 补丁</th>
+                <th>Attack / Vel</th>
+                <th>Hold / D / S / R</th>
+                <th>低通滤波（lpf_2p）</th>
+                <th>解决的听感问题</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>WarmJazz.sfz<br /><span style="font-weight:400;color:var(--text-muted)">钢琴</span></td>
+                <td class="mono">3.5ms / -2.8ms</td>
+                <td class="mono">D=12s S=14%<br />R=0.45s (shape -3.2)</td>
+                <td class="mono">4400Hz, vel+4200, key-14<br />resonance=0.6 · 215Hz +1.0dB</td>
+                <td>弱奏温润、强奏开放，抑制 C6 以上高八度尖锐感</td>
+              </tr>
+              <tr>
+                <td>kick_jazz.sfz</td>
+                <td class="mono">2.0ms</td>
+                <td class="mono">H=80ms D=0.58s S=0</td>
+                <td class="mono">2600Hz, vel+2400</td>
+                <td>收紧底鼓低频尾音，保留软毡锤头厚度</td>
+              </tr>
+              <tr>
+                <td>snare_jazz.sfz</td>
+                <td class="mono">1.5ms / -1.0ms</td>
+                <td class="mono">D=0.72s S=0</td>
+                <td class="mono">5400Hz, vel+2800</td>
+                <td>幽灵音柔和、重击清脆，控制响弦高频毛刺</td>
+              </tr>
+              <tr>
+                <td>hihat_jazz.sfz</td>
+                <td class="mono">2.0ms</td>
+                <td class="mono">自然闭合</td>
+                <td class="mono">7600Hz, vel+2400</td>
+                <td>弱化高频毛刺，保持 2/4 拍踩镲清晰颗粒</td>
+              </tr>
+              <tr>
+                <td>ride_jazz.sfz</td>
+                <td class="mono">3.0ms / -2.0ms</td>
+                <td class="mono">自然余韵</td>
+                <td class="mono">6600Hz, vel+2600<br />4200Hz -1.5dB</td>
+                <td>压低 Ride 4.2kHz 金属刺峰，避让高音钢琴</td>
+              </tr>
+              <tr>
+                <td>hitom / lotom</td>
+                <td class="mono">2.0ms</td>
+                <td class="mono">H=60/70ms<br />D=0.64/0.80s S=0</td>
+                <td class="mono">3600 / 3200Hz<br />vel+2400</td>
+                <td>滚奏通鼓有木腔共鸣但收尾利落不浑浊</td>
+              </tr>
+              <tr>
+                <td>crashes_jazz</td>
+                <td class="mono">6.0ms</td>
+                <td class="mono">自然延音</td>
+                <td class="mono">7800Hz, vel+2200</td>
+                <td>6ms 软起音磨平吊镲首瞬态冲击，听感更耐听</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3 id="ch1-3"><span class="sec-num">1.3</span>6 个免费 VST3 效果器分工与深层特性控制</h3>
+        <p>
+          干声合成后进入 Python <code>pedalboard</code> 混音引擎。我们不仅调用常规的阈值/增益，还通过参数探测暴露了各插件的<strong>核心特性控制项</strong>（如压缩模式曲线、波峰/均方根响应、混响侧链闪避），全部写入 <code>mix.yaml</code> 统一管理：
+        </p>
+
+        <div class="vst-grid">
+          <div class="vst-pill">
+            <span class="vst-role">通道基础均衡</span>
+            <span class="vst-name">TDR Nova</span>
+            <span class="vst-why">钢琴用高低通和四个固定频段整理音色。压缩之后由 <code>dynamics.py</code> 随触键强弱调节四段动态 EQ。</span>
+          </div>
+          <div class="vst-pill">
+            <span class="vst-role">模拟染色压缩</span>
+            <span class="vst-name">TDR Molotok</span>
+            <span class="vst-why">精细调节 <code>mode</code>（Alpha→Sigma）：底鼓用 0.25 偏紧致瞬态，军鼓用 0.65 偏暖腔染色，鼓总线用 0.72 平行粘合。</span>
+          </div>
+          <div class="vst-pill">
+            <span class="vst-role">透明宽带压缩</span>
+            <span class="vst-name">TDR Kotelnikov</span>
+            <span class="vst-why">钢琴压缩比 <code>1.5:1</code>，起音 <code>28 ms</code>，<code>peak_crest_db=7</code>，湿声占 <code>76%</code>。保留琴槌敲击后自然起伏的弦音。</span>
+          </div>
+          <div class="vst-pill">
+            <span class="vst-role">空间发送 01 · 近场反射</span>
+            <span class="vst-name">Dragonfly Early Reflections</span>
+            <span class="vst-why">木墙早反射使用 <code>13 m</code> 尺寸、<code>4.2 kHz</code> 高切和 <code>−4.7 dB</code> 返回增益，给乐器和炉火共同的空间感。</span>
+          </div>
+          <div class="vst-pill">
+            <span class="vst-role">空间发送 02 · 小房间混响</span>
+            <span class="vst-name">Dragonfly Room Reverb</span>
+            <span class="vst-why">房间尺寸 <code>10.5 m</code>，尾长 <code>1.15 s</code>，预延迟 <code>27 ms</code>。琴槌落下时，房间返回最多降低 <code>2.2 dB</code>。</span>
+          </div>
+          <div class="vst-pill">
+            <span class="vst-role">空间发送 03 · 闪避板式混响</span>
+            <span class="vst-name">TAL-Reverb-4</span>
+            <span class="vst-why">极低发送量补足乐句光泽，并开启 <code>modulation_depth=16%</code> 与 <code>ducking=18%</code>，乐句密集时混响自动退让不发糊。</span>
+          </div>
+        </div>
+
+        <pre class="code-clean"><span class="tok-cm"># 钢琴通道节选，完整顺序见 src/mix/mixer.py</span>
+piano_wet = <span class="tok-fn">process_channel_strip</span>(piano_raw, sr, cfg["piano"])
+if cfg["piano"].get(<span class="tok-str">"dynamic_eq"</span>):
+    piano_wet = <span class="tok-fn">dynamic_eq</span>(piano_wet, sr, cfg["piano"]["dynamic_eq"])
+<span class="tok-fn">route_sends</span>(piano_wet, cfg["piano"].get("sends"))</pre>
+
+        <h3 id="ch1-4"><span class="sec-num">1.4</span>四层自动化质检（音乐工程 Lint）</h3>
+        <p>
+          编曲与混音分开验收。完整构建会跑 MIDI 和 WAV 检查，混音时核对插件参数。成品 MP3 另行解码复测，再对照试听判断音乐性。
+        </p>
+
+        <div class="grid-2">
+          <div class="info-card">
+            <h4>1. MIDI 物理可弹与碰撞校验</h4>
+            <p>
+              对生成的演奏事件检查右手跨度（超过 12 半音或 5 指）、左右手交叉、加花与旋律或和声音程冲突、和弦倒滚奏，以及鼓组三手齐击。全曲另有 <code>152</code> 条 CC64 事件。5 处加花叠音提示分布在第 18 小节（3 处）与第 81 小节（2 处）。
+            </p>
+          </div>
+          <div class="info-card">
+            <h4>2. 钢琴 × 鼓双轨动态阶梯校验</h4>
+            <p>
+              统计 10 段的钢琴与鼓组平均力度。<code>lint_midi.mjs</code> 的 <code>mel</code> 合计旋律和加花，第 3.1 节图表的 <code>melV</code> 只取主旋律。Solo B、主题再现、第二次桥段的鼓组均力度依次为 <code>68.8 → 67.3 → 74.8</code>。
+            </p>
+          </div>
+          <div class="info-card">
+            <h4>3. VST3 参数范围检查</h4>
+            <p>
+              <code>set_param_safe</code> 读取插件公开的参数表。数值按范围和步长对齐，遇到缺少的参数或设置失败会输出警告。最终峰值另由母带检查测量。
+            </p>
+          </div>
+          <div class="info-card">
+            <h4>4. 母带声学指标与频谱校验</h4>
+            <p>
+              <code>lint_mix.py</code> 对指定文件测量积分响度、4 倍过采样真峰值、左右相关性、直流偏移、末尾 100 ms 电平和全曲单声道五频段占比。第 4.4 节另取指定小节测双声道频谱。
+            </p>
+          </div>
+        </div>
+
+        <pre class="code-clean" style="margin-bottom:0;" id="lintSummaryCode"><span class="tok-cm"># 当前成品实测摘要（lint_midi.mjs + lint_mix.py）：</span>
+[MIDI Lint]  piano=<span class="tok-num">1575</span> | drums=<span class="tok-num">1061</span> | rh_span_bugs=<span class="tok-num">0</span> | lh_rh_collisions=<span class="tok-num">0</span> | fill_overlaps=<span class="tok-num">5</span> | inverted_rolls=<span class="tok-num">0</span> | drum_3hand_bugs=<span class="tok-num">0</span>
+[Audio Lint] WAV LUFS=<span class="tok-num">-15.18</span> | WAV True Peak=<span class="tok-num">-1.50 dBTP</span> | Corr=<span class="tok-num">+0.330</span> | DC=<span class="tok-num">7.20e-05</span> | Tail100ms=<span class="tok-num">-85.41 dBFS</span>
+[Decoded MP3] LUFS=<span class="tok-num">-15.18</span> | True Peak=<span class="tok-num">-1.29 dBTP</span></pre>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- CHAPTER 2: PIANO ARRANGEMENT & PERFORMANCE PHYSICS -->
+      <!-- =================================================================== -->
+      <section id="ch2" class="chapter">
+        <div class="chapter-head">
+          <span class="ch-num">02</span>
+          <h2>钢琴编排与物理演奏：和声、高音减密与动态弧</h2>
+        </div>
+
+        <p class="lead">
+          搭建好音源与质检底座后，进入音乐内容本身。钢琴承担全曲的主旋律、和声骨架与即兴变化；我们在代码层面将<strong>“乐谱结构（写什么音）”</strong>与<strong>“物理演奏（怎么弹出来）”</strong>完全拆开，先按 81 小节安排和声与织体，再由独立演奏引擎叠加时间微差与力度动态。
+        </p>
+
+        <p>
+          首遍主题采用 <strong>32 小节 AABC 曲式</strong>。前奏 4 小节后，第 5–36 小节依次是 <code>Head A1 + Head A2 + Bridge B1 + Head C</code>，各 8 小节。再接 16 小节 Solo、8 小节主题再现、8 小节 <strong>Bridge B2</strong> 和 13 小节终段，共 81 小节、10 个段落（点击试听）。
+        </p>
+        <div id="songSectionMap" class="song-map"></div>
+
+        <h3 id="ch2-1"><span class="sec-num">2.1</span>功能性爵士和声连接（6 处关键转折点）</h3>
+        <p>
+          从 D 大调主线里选出 6 处有代表性的转折。和弦带标出关键落点，底部播放栏跟随伴奏的提前换和弦、右手平行滑移与三全音替代。
+        </p>
+
+        <div class="harmony-flow">
+          <div id="cue-intro_da" class="harmony-step">
+            <div class="hs-label"><strong>① 前奏 → 呈示主题 A1</strong><span>0:00 – 0:07</span></div>
+            <div class="hs-body">
+              <div class="chord-ribbon">
+                <span class="ch-node">Dmaj9 → Bm9 → Em9 → A13</span><span class="ch-arr">→</span>
+                <span class="ch-node">F#m7 → B7b9</span><span class="ch-arr">→</span>
+                <span class="ch-node pivot">Em9 — 休止 — A13b9 → A7</span><span class="ch-arr">⇒</span>
+                <span class="ch-node">D6</span>
+              </div>
+              <p class="hs-note">第 4 小节的和弦骨架是 Em9 → A13。实际落键时第二拍反拍提前点出 A13b9，<code>A4 → B4 → C#5</code> 三音引出主题，末音下方再补 A7。</p>
+            </div>
+            <button class="play-chip" data-cue="intro_da">▶ 0:05</button>
+          </div>
+
+          <div id="cue-head_a2_dim" class="harmony-step">
+            <div class="hs-label"><strong>② 主题 A 段内部桥接</strong><span>0:11 / 0:25 / 1:38</span></div>
+            <div class="hs-body">
+              <div class="chord-ribbon">
+                <span class="ch-node">D6 → Bm7</span><span class="ch-arr">→</span>
+                <span class="ch-node pivot">D#dim7 (#Idim7)</span><span class="ch-arr">→</span>
+                <span class="ch-node">Em9 → A13</span>
+              </div>
+              <p class="hs-note">第 7、15、55 小节的第四拍各有一拍 <code>D#dim7</code>。低音实际走 <code>D2 → B2 → D#2</code>，再上行半音，落到下一小节 Em9 的 E2。</p>
+            </div>
+            <button class="play-chip" data-cue="head_a2_dim">▶ 0:25</button>
+          </div>
+
+          <div id="cue-head_a2_d7" class="harmony-step">
+            <div class="hs-label"><strong>③ Head A2 / 主题再现 → 桥段 B</strong><span>0:35 / 1:47</span></div>
+            <div class="hs-body">
+              <div class="chord-ribbon">
+                <span class="ch-node">D6</span><span class="ch-arr">→</span>
+                <span class="ch-node pivot">D7 (V7/IV) + 低音 D-E-F-F#</span><span class="ch-arr">⇒</span>
+                <span class="ch-node">Gmaj9 (Bridge B)</span>
+              </div>
+              <p class="hs-note">第 20、60 小节的八度低音先走全音 D → E，再经 F、F# 逐半音推向 G。D7 的 F# 与 C 在第二拍反拍就已出现，提前带出 V7/IV 的张力。</p>
+            </div>
+            <button class="play-chip" data-cue="head_a2_d7">▶ 0:35</button>
+          </div>
+
+          <div id="cue-head_c_gm6" class="harmony-step">
+            <div class="hs-label"><strong>④ 桥段 B 与 Head C 的同色异解</strong><span>0:36 / 1:00 / 1:49</span></div>
+            <div class="hs-body">
+              <div class="chord-ribbon">
+                <span class="ch-node">Gmaj9</span><span class="ch-arr">→</span>
+                <span class="ch-node pivot">Gm6 → C13</span><span class="ch-arr">→</span>
+                <span class="ch-node">Dmaj9 → Bm7</span><span class="ch-arr">→</span>
+                <span class="ch-node pivot">Fdim7 → E9</span><span class="ch-arr">→</span>
+                <span class="ch-node pivot">A13 / A7 急停</span><span class="ch-arr">⇒</span>
+                <span class="ch-node">D6</span>
+              </div>
+              <p class="hs-note">第 22、46、62 小节的 <code>Gm6 → C13</code> 都回到 Dmaj9。随后经 D6，B1 与 Solo B 接 Bm7，B2 改接 A7sus4，再经 Fdim7 → E9 走入停拍。第 28、52、68 小节末，A7 上再点出 A13 → A7#5。试听第 34 小节，同样的 Gm6 → C13 这次接向 E9。</p>
+            </div>
+            <button class="play-chip" data-cue="head_c_gm6">▶ 1:00</button>
+          </div>
+
+          <div id="cue-solo_entry" class="harmony-step">
+            <div class="hs-label"><strong>⑤ Head C → 钢琴 Solo</strong><span>1:04</span></div>
+            <div class="hs-body">
+              <div class="chord-ribbon">
+                <span class="ch-node">D6/9</span><span class="ch-arr">→</span>
+                <span class="ch-node">A13</span><span class="ch-arr">→</span>
+                <span class="ch-node pivot">Eb9#11 (三全音替代)</span><span class="ch-arr">⇒</span>
+                <span class="ch-node">Solo A</span>
+              </div>
+              <p class="hs-note">第 36 小节总谱写 <code>D6/9 → A7sus4</code>，实弹由 <code>solo_leadin</code> 改写后半小节。A13 后接替代属和弦 Eb9#11，低音 Eb2 下行半音，落在 Solo A 的 D2。</p>
+            </div>
+            <button class="play-chip" data-cue="solo_entry">▶ 1:04</button>
+          </div>
+
+          <div id="cue-outro_bling" class="harmony-step">
+            <div class="hs-label"><strong>⑥ 尾奏三重重复与收束</strong><span>2:15 – 2:31</span></div>
+            <div class="hs-body">
+              <div class="chord-ribbon">
+                <span class="ch-node">Tag1 Em9→A13</span><span class="ch-arr">→</span>
+                <span class="ch-node pivot">Tag2 F#m7→B7b9</span><span class="ch-arr">→</span>
+                <span class="ch-node pivot">Tag3 Em9→A13 · F9 → E9 → Eb9#11</span><span class="ch-arr">⇒</span>
+                <span class="ch-node pivot">Dmaj9#11</span>
+              </div>
+              <p class="hs-note">第 75–77 小节三次 Tag 以双音和三音和弦交替。第二次旋律上移大二度，第三次回原和声并改写句尾。经过 D6/9 → B7b9 → Em9，最后以 F9、E9、Eb9#11 逐半音落回 Dmaj9#11。</p>
+            </div>
+            <div>
+              <button class="play-chip" data-cue="outro_tags">▶ 2:15</button>
+              <button class="play-chip" data-cue="outro_bling">▶ 2:23</button>
+            </div>
+          </div>
+        </div>
+
+        <h3 id="ch2-2"><span class="sec-num">2.2</span>0.64 Swing 切分与 Bridge B2 高八度复音减密</h3>
+        <div class="grid-2">
+          <div id="cue-head_a2_snow" class="info-card">
+            <h4>0.64 非对称 Swing 切分网格</h4>
+            <p>
+              常规反拍从 <code>0.5</code> 推到 <code>0.64</code>，标注 <code>straight</code> 的三连音和跑句沿用谱面位置。第 17 小节 F#4 → G4、B4 → A4 各隔一拍起音，前音延续后留出短气口，左手和鼓组继续摇摆。
+            </p>
+            <button class="play-chip" data-cue="head_a2_snow">▶ 0:29 试听 Swing 切分气口</button>
+          </div>
+          <div id="cue-b1_stop" class="info-card">
+            <h4>Bridge B1 克制中音 vs Bridge B2 减密高八度</h4>
+            <p>
+              <strong>Bridge B1</strong>　第 27 小节首拍齐击后留白，右手在中音区用 A4、B4 应答，第 28 小节后半再向高音区展开。<br />
+              <strong>Bridge B2</strong>　第 63 小节前四次齐击用四声部块状和弦。第 64 小节从 A4 上行八音到 E6，再落到 D6。第 66 小节用四音穿插鼓组过门，第 68 小节先保留双音，后半改为单音下行。
+            </p>
+            <button class="play-chip" data-cue="b1_stop">▶ 0:47 Bridge B1 中音急停</button>
+            <button class="play-chip" data-cue="b2_bridgeback">▶ 2:00 Bridge B2 减密高音回归</button>
+          </div>
+        </div>
+
+        <!-- DUAL-VIEW FILLS -->
+        <div class="fills-header">
+          <h3 id="ch2-3"><span class="sec-num">2.3</span>加花体系：按 6 类技法 vs 按时间轴查看</h3>
+          <div class="tab-bar" role="tablist">
+            <button class="tab-btn active" data-fill-tab="tech">按 6 类爵士技法</button>
+            <button class="tab-btn" data-fill-tab="time">按歌曲时间轴</button>
+          </div>
+        </div>
+        <p>
+          为避免整首曲子重复同一类装饰音，我们在高、中、低三个音区交替分布了 6 类爵士钢琴技法：
+        </p>
+
+        <div class="fill-panel active" data-fill-panel="tech">
+          <div class="grid-2">
+            <div class="info-card">
+              <h4>1. 节奏气口与高音短点缀</h4>
+              <p>前奏用三音弱起，Solo A 用高低双音对答，终段让钢琴与鼓组同奏三连音。中间的留白为下一次落键蓄力。</p>
+              <button class="play-chip" data-cue="intro_da">▶ 0:05 前奏解决</button>
+              <button class="play-chip" data-cue="solo_entry">▶ 1:04 切入 Solo</button>
+              <button class="play-chip" data-cue="solo_dingdong">▶ 1:15 高低对答</button>
+              <button class="play-chip" data-cue="outro_tap">▶ 2:10 终曲同步</button>
+            </div>
+            <div class="info-card">
+              <h4>2. 中低音跑句与 Blues 双音</h4>
+              <p>第 10 小节 A3 → C4 → D4 → Eb4 上推，第 16 小节 B3 → A3 → G3 → F#3 下行。主题再现时，倚音和双音接手。</p>
+              <button class="play-chip" data-seek="16.4" data-end="18.6" data-label="0:16 Head A1 中低音上行">▶ 0:16 中低音上行</button>
+              <button class="play-chip" data-seek="28.0" data-end="29.8" data-label="0:28 Head A2 中低音下行">▶ 0:28 中低音下行</button>
+              <button class="play-chip" data-cue="reprise_blues">▶ 1:37 蓝调倚音</button>
+              <button class="play-chip" data-seek="104.0" data-end="106.0" data-label="1:44 Gospel-Blues 双音上扬">▶ 1:44 Gospel 双音</button>
+            </div>
+            <div id="cue-head_a2_slide" class="info-card">
+              <h4>3. 和弦平行滑移与锁手 Block Chords</h4>
+              <p>第 18 小节右手平移 Gmaj7 → F#maj7 → Fmaj7。第 63 小节的“锁手”指工程中的四声部 Block Chords，右手顶音 D5 → C#5 → B4 → A4，左手另走低音。</p>
+              <button class="play-chip" data-cue="head_a2_slide">▶ 0:32 半音下滑</button>
+              <button class="play-chip" data-cue="b2_block">▶ 1:53 锁手和弦</button>
+              <button class="play-chip" data-cue="outro_bling">▶ 2:23 尾奏下滑</button>
+            </div>
+            <div id="cue-b1_trill" class="info-card">
+              <h4>4. 颤音与高音应答</h4>
+              <p>第一次桥段 A5 与 B5 轻颤，Solo B 换成 G#5 与 D6 的三全音震音。第二次桥段用 B5 → D6 → F#6 → E6 四音穿插通鼓过门。</p>
+              <button class="play-chip" data-cue="b1_trill">▶ 0:42 轻颤音</button>
+              <button class="play-chip" data-cue="solo_trem">▶ 1:30 蓝调震音</button>
+              <button class="play-chip" data-cue="b2_climax">▶ 1:58 四音应答</button>
+            </div>
+            <div id="cue-b2_32nd" class="info-card">
+              <h4>5. Bebop 跑句与八音上行</h4>
+              <p>独奏以 Bebop 跑句推进，第二次桥段第 4 小节用八个长短不同的音转入高音区。</p>
+              <button class="play-chip" data-seek="72.5" data-end="75.0" data-label="1:13 Solo A Bebop 跑句">▶ 1:13 Bebop</button>
+              <button class="play-chip" data-cue="b2_32nd">▶ 1:55 八音上行</button>
+              <button class="play-chip" data-cue="b2_bridgeback">▶ 2:00 高音回落</button>
+            </div>
+            <div id="cue-b1_bell" class="info-card">
+              <h4>6. 高音分解和弦与尾奏琶音</h4>
+              <p>前奏由 F#5、A5 上行到 D6。Bridge B1 点出 E9 分解音，Solo B 下行后用四音接回主题。尾奏先冲到 D7，再从 D2 铺开 12 音琶音。</p>
+              <button class="play-chip" data-cue="intro_bloom">▶ 0:00 前奏铃声</button>
+              <button class="play-chip" data-cue="b1_bell">▶ 0:46 桥段点缀</button>
+              <button class="play-chip" data-cue="solo_return">▶ 1:33 Solo 落句</button>
+              <button class="play-chip" data-seek="144.35" data-end="151.56">▶ 2:24 尾奏琶音</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="fill-panel" data-fill-panel="time">
+          <div class="fill-timeline">
+            <div class="tl-item">
+              <div class="tl-main">
+                <div class="tl-top"><span class="tl-time">0:00 – 0:07</span><span class="tl-title">Intro：高音分解起手 + 属解决收束</span></div>
+                <div class="tl-desc">建立明朗基调，第 4 小节由 A13b9 转入 A7，三音引子接入呈示主题 A1。</div>
+              </div>
+              <button class="play-chip" data-cue="intro_da">▶ 0:05</button>
+            </div>
+            <div class="tl-item">
+              <div class="tl-main">
+                <div class="tl-top"><span class="tl-time">0:13 – 0:21</span><span class="tl-title">Head A1：高音蓝调回响 → 中低音上行推进</span></div>
+                <div class="tl-desc">G4 唱完，Bb5 倚入 B5，再落到 G5、E5。第 10 小节换 A3 → C4 → D4 → Eb4 上行，第 12 小节末用 A4 → B4 → C#5 接入 Head A2。</div>
+              </div>
+              <button class="play-chip" data-cue="head_a1_stop">▶ 0:13</button>
+            </div>
+            <div class="tl-item">
+              <div class="tl-main">
+                <div class="tl-top"><span class="tl-time">0:28 – 0:36</span><span class="tl-title">Head A2：和弦半音下滑 + D7 推入桥段 B1</span></div>
+                <div class="tl-desc">A13 上方叠出 Gmaj7 → F#maj7 → Fmaj7 的平行滑移，两小节后 D7 的八度低音上行接入桥段 B1。</div>
+              </div>
+              <button class="play-chip" data-cue="head_a2_slide">▶ 0:32</button>
+            </div>
+            <div class="tl-item">
+              <div class="tl-main">
+                <div class="tl-top"><span class="tl-time">0:42 – 0:50</span><span class="tl-title">Bridge B1：高音轻颤音 + 中音 Stop-Time</span></div>
+                <div class="tl-desc">第 27 小节在中音区留出停顿，A4、B4 点出应答。第 28 小节后半由 E5 → G5 → A5 → C#6 接回 Head C。</div>
+              </div>
+              <div>
+                <button class="play-chip" data-cue="b1_trill">▶ 0:42</button>
+                <button class="play-chip" data-cue="b1_bell">▶ 0:46</button>
+              </div>
+            </div>
+            <div class="tl-item">
+              <div class="tl-main">
+                <div class="tl-top"><span class="tl-time">1:04 – 1:34</span><span class="tl-title">Solo A &amp; B：疏密交替，平稳回落主题再现</span></div>
+                <div class="tl-desc">军鼓卷音落在吊镲上。1:33 左右，Ride 接过节拍，钢琴先下行，再由 G4 → A4 → B4 → C#5 接回主题。</div>
+              </div>
+              <div>
+                <button class="play-chip" data-cue="solo_dingdong">▶ 1:15</button>
+                <button class="play-chip" data-cue="solo_return">▶ 1:33</button>
+              </div>
+            </div>
+            <div class="tl-item">
+              <div class="tl-main">
+                <div class="tl-top"><span class="tl-time">1:34 – 1:49</span><span class="tl-title">Reprise A · Ride 托住单音主题</span></div>
+                <div class="tl-desc">第一小节用深色 Ride 托住单音主题，第二小节换亮 Ride，F#4 下方叠入 D4，第三小节双音更密。</div>
+              </div>
+              <button class="play-chip" data-cue="reprise_blues">▶ 1:37</button>
+            </div>
+            <div class="tl-item">
+              <div class="tl-main">
+                <div class="tl-top"><span class="tl-time">1:49 – 2:03</span><span class="tl-title">Bridge B2：锁手 → 八音上行 → 减密高音回归</span></div>
+                <div class="tl-desc">第 63 小节四声部齐击，第 64 小节八音上行落到 D6，第 66 小节四音短句与通鼓交错，最后由双音转为单线下行。</div>
+              </div>
+              <div>
+                <button class="play-chip" data-cue="b2_32nd">▶ 1:55</button>
+                <button class="play-chip" data-cue="b2_bridgeback">▶ 2:00</button>
+              </div>
+            </div>
+            <div class="tl-item">
+              <div class="tl-main">
+                <div class="tl-top"><span class="tl-time">2:10 – 2:31</span><span class="tl-title">C' · Coda：B7b9 同步敲击 → 渐慢收尾</span></div>
+                <div class="tl-desc">三重变彩 Tag 后半音下滑，配合平方渐慢曲线与高音分解和弦自然结束。</div>
+              </div>
+              <div>
+                <button class="play-chip" data-cue="outro_tap">▶ 2:10</button>
+                <button class="play-chip" data-seek="144.35" data-end="151.56">▶ 2:24</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <h3 id="ch2-4"><span class="sec-num">2.4</span>钢琴演奏物理引擎与双轨联动力度弧</h3>
+        <p>
+          乐谱生成完毕后，全部音符会穿过独立的演奏物理引擎（<code>pianist.mjs</code>，预设 <code>warm_swing</code>），通过 6 项确定性算法（固定随机种子 <code>20261225</code>）消除机械感，并确保钢琴力度与段落能量真正联动：
+        </p>
+        <ul class="clean-list">
+          <li>
+            <strong>① 段落能量联动力度弧 + 高音区毛毡软顶</strong>
+            钢琴力度随每小节的能量 <code>E</code> 起伏，局部过门单独设定。最后 3 小节依次减去 <code>0.10 / 0.20 / 0.30</code>，最低保留 <code>0.84</code>。
+            主旋律乘 <code>0.78 + (E-0.84)×0.74</code>，加花乘 <code>0.76 + (E-0.84)×0.72</code>。伴奏与低音的基础力度分别为 <code>54 + (E-0.80)×52</code>、<code>58 + (E-0.80)×48</code>，行走低音另随织体变化。钢琴全声部的段落均力度为 <code>64.2~83.0</code>。从 B5 起，令 <code>Δ = min(16, pitch-82)</code>，超过 <code>95 - 0.40Δ</code> 的部分保留 40%，上限取 <code>round(106 - 0.45Δ)</code>，收住高音的硬边。
+          </li>
+          <li>
+            <strong>② 乐队共享全局 Rubato 曲线 + 曲末平方渐慢</strong>
+            钢琴、鼓与延音踏板 <code>CC64</code> 共用 <code>rubato.mjs</code> 曲线。每 2 拍递推一次（<code>acc = 0.72·acc + noise</code>），以 <code>14 ms</code> 为漂移尺度做余弦插值，叠加 4 小节周期呼吸。第 27–28、51–52、67–68 小节起拍再让出 <code>12 ms</code>。最后 3 小节按平方曲线累计推迟 <code>340 ms</code>，MIDI 速度标记保持 <code>132 BPM</code>。
+          </li>
+          <li>
+            <strong>③ 声部分层微延迟 + 乐句正弦力度弧</strong>
+            低音、左手伴奏、加花与主旋律的基础延迟依次为 <code>+1 / +4 / +6 / +9 ms</code>。常规旋律与加花按正拍 <code>-2 ms</code>、反拍 <code>+4 ms</code> 微调。三次均匀采样叠加，常规抖动控制在 <code>±7 ms</code>。旋律与加花休止 <code>≥ 0.55 拍</code> 或相邻起音相隔 <code>≥ 1.9 拍</code> 时分句，用 <code>sin(relPos·π)</code> 塑造句中起伏，反拍按音长加 <code>3.25 / 5.5</code> 力度。
+          </li>
+          <li>
+            <strong>④ 手指物理约束（连奏 / 同音复位 / 大跳 / 换手气口）</strong>
+            同句内相邻音高相差 <code>≤ 4 半音</code>、起音间距在 <code>(0.15, 0.8]</code> 拍且前音覆盖至少七成时，连奏以重叠 <code>22 ms</code> 为目标。同音在 0.9 拍内反复，预留 <code>38 ms</code> 复位，全局另做 <code>28 ms</code> 间隔检查。1.2 拍内跨 <code>≥ 7 半音</code>，移手延后 <code>7~15 ms</code>。加花回主旋律预留 <code>45 ms</code>，大跳 ≥ 8 半音时放宽到 <code>95 ms</code>。
+          </li>
+          <li>
+            <strong>⑤ 和弦由低到高微滚 + 颤音低抖动通道</strong>
+            把起音相差 <code>0.03 拍</code> 以内的和声与旋律或加花绑定，由低到高微滚，依音长选用 <code>4.2 / 7 / 10.5 ms</code> 步长。连续 <code>≥ 4</code> 音且间距 <code>0.08~0.22 拍</code> 的快速音群自动收紧到 <code>±1.6 ms</code>，指力交替微调 <code>±1.5</code>。
+          </li>
+          <li>
+            <strong>⑥ 智能防糊踏板（CC64）+ 左手音域避让</strong>
+            一小节内有 <code>≥ 3</code> 个加花音时，以首音为抬踏板参考，温暖段提前 <code>0.08 拍</code> 松开。清脆段只给长音踩踏板，停拍与曲尾另行处理。左手伴奏的顶音不超过 <code>min(64, RH_min - 2)</code>，上限低于 54 时略去伴奏，给右手留出空间。
+          </li>
+        </ul>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- CHAPTER 3: DRUMS & DUAL-TRACK DYNAMICS -->
+      <!-- =================================================================== -->
+      <section id="ch3" class="chapter">
+        <div class="chapter-head">
+          <span class="ch-num">03</span>
+          <h2>鼓组协同与双轨动态：力度匹配、分段 Loop 与四肢建模</h2>
+        </div>
+
+        <p class="lead">
+          在钢琴的段落能量与节奏骨架确定后，鼓组的核心任务是<strong>和钢琴同步呼吸，而不是机械打拍子</strong>：宏观上与钢琴共用动态阶梯，中观上为 10 个段落定制不同织体（并在 Bridge B2 主动减密避让高音钢琴），微观上用四肢微时差塑造真实爵士摇摆。
+        </p>
+
+        <h3 id="ch3-1"><span class="sec-num">3.1</span>10 段落钢琴 × 鼓双轨力度阶梯（实测对比）</h3>
+        <p>
+          点击图中任一段落可试听。按人性化后、写入 480 PPQ MIDI 前的起音拍位分段，分别统计主旋律（不含加花）与鼓组的平均力度。
+          钢琴主旋律从前奏的 <strong>80.8</strong> 升至第一次桥段的 <strong>101.3</strong>，Solo B 收到 <strong>95.1</strong>，第二次桥段回到 <strong>101.6</strong>。
+          Solo B、主题再现和第二次桥段的鼓组平均力度依次为 <strong>68.8、67.3、74.8</strong>。再现时只略收力度，脚踩镲仍强调第二、第四拍。
+        </p>
+        <div class="arc-legend">
+          <span><i class="arc-swatch p"></i>钢琴主旋律均力度 (melV)</span>
+          <span><i class="arc-swatch d"></i>鼓组均力度 (drumV)</span>
+        </div>
+        <div id="drumArcChart" class="arc-chart" aria-label="钢琴与鼓组双轨段落平均力度阶梯图"></div>
+
+        <h3 id="ch3-2"><span class="sec-num">3.2</span>全曲 10 段落 Loop 演进与 Bridge B2 鼓组减密</h3>
+        <p>
+          以 4/4 拍位坐标编排 10 个段落的主律动与定制过门。<code>0.0</code> 为第 1 拍，<code>1.0</code> 为第 2 拍。普通反拍 <code>1.5/3.5</code> 经 0.64 Swing 后落在 <code>1.64/3.64</code>，三连音末击保留在 <code>3.67</code>。
+        </p>
+        <div class="beat-legend">
+          <span>4/4 Swing 拍位基准：</span>
+          <span class="beat-pill">0.0 (第1拍 · 贴拍)</span>
+          <span class="beat-pill is-accent">1.0 (第2拍 · 踩镲 Chick 重音)</span>
+          <span class="beat-pill">1.64 (Ride 跳拍 · 另延 +11ms)</span>
+          <span class="beat-pill">2.0 (第3拍 · 贴拍)</span>
+          <span class="beat-pill is-accent">3.0 (第4拍 · 踩镲 Chick 重音)</span>
+          <span class="beat-pill">3.64 (第 4 拍后半 · 摇摆跳拍)</span>
+        </div>
+
+        <div class="drum-loop-flow">
+          <div class="dl-row">
+            <div class="dl-head">
+              <strong>① Intro · 前奏</strong>
+              <span>0:00 – 0:07 · 4 小节</span>
+              <span>42 击 · 均力 53.6</span>
+            </div>
+            <div>
+              <div class="dl-tags">
+                <span class="dl-tag">风铃起手 + 闭镲/亮Ride 过渡</span>
+                <span class="dl-tag vel">力度 28–74</span>
+              </div>
+              <p class="dl-desc">
+                Bar 1 风铃起手，轻闭镲配稀疏底鼓。Bar 2 在 <code>1.64</code> 开镲，跨鼓边在 <code>2.64 / 3.0</code> 回答。Bar 3 切亮 Ride 叠军鼓幽灵音，Bar 4 跟随钢琴属和弦推入主歌。
+              </p>
+            </div>
+            <button class="play-chip" data-cue="intro_bloom">▶ 0:00</button>
+          </div>
+
+          <div class="dl-row">
+            <div class="dl-head">
+              <strong>② Head A1 · 呈示主题 A1</strong>
+              <span>0:07 – 0:21 · 8 小节</span>
+              <span>93 击 · 均力 58.2</span>
+            </div>
+            <div>
+              <div class="dl-tags">
+                <span class="dl-tag">hihat_swing 闭镲 + 跨鼓边</span>
+                <span class="dl-tag vel">力度 26–78</span>
+              </div>
+              <p class="dl-desc">
+                紧致闭镲强调第 2、4 拍，跳拍收轻，跨鼓边咬住 <code>1.64</code> 的反拍词尾。Bar 4 踩合后留空约 0.70 秒，第 4 拍后半由军鼓和高通鼓重启。Bar 7 首拍留白，Bar 8 军鼓三连音交接至 Head A2。
+              </p>
+            </div>
+            <button class="play-chip" data-cue="head_a1_stop">▶ 0:13</button>
+          </div>
+
+          <div class="dl-row">
+            <div class="dl-head">
+              <strong>③ Head A2 · 呈示主题 A2</strong>
+              <span>0:21 – 0:36 · 8 小节</span>
+              <span>112 击 · 均力 63.2</span>
+            </div>
+            <div>
+              <div class="dl-tags">
+                <span class="dl-tag">ride_bright 8小节呼吸循环</span>
+                <span class="dl-tag vel">力度 25–89</span>
+              </div>
+              <p class="dl-desc">
+                亮 Ride 起步，前 2 小节收轻。Bar 5–6 交替使用深浅两种 Ride。Bar 6 跟着钢琴半音下滑，<code>2.64 / 3.0</code> 用 Ride Bell 与跨鼓边齐击，<code>3.64</code> 换开镲、军鼓与底鼓。Bar 8 军鼓与高通鼓推入 B1。
+              </p>
+            </div>
+            <button class="play-chip" data-cue="head_a2_slide">▶ 0:32</button>
+          </div>
+
+          <div class="dl-row">
+            <div class="dl-head">
+              <strong>④ Bridge B1 · 对比桥段 B1</strong>
+              <span>0:36 – 0:50 · 8 小节</span>
+              <span>107 击 · 均力 69.6</span>
+            </div>
+            <div>
+              <div class="dl-tags">
+                <span class="dl-tag">bridge_groove + 2小节 Stop-Time</span>
+                <span class="dl-tag vel">力度 37–93</span>
+              </div>
+              <p class="dl-desc">
+                首拍 Crash + 底鼓落地，Bar 1 第 2、4 拍敲 Ride Bell，Bar 5 换 Splash 起拍接普通 Ride。Bar 7–8 进入 <code>stop_after_swell</code>，Bar 7 齐击后只留第 3 拍轻踩镲，Bar 8 后半军鼓与高低通鼓推入 Head C。
+              </p>
+            </div>
+            <button class="play-chip" data-cue="b1_stop">▶ 0:47</button>
+          </div>
+
+          <div class="dl-row">
+            <div class="dl-head">
+              <strong>⑤ Head C · 主题收束 C</strong>
+              <span>0:50 – 1:05 · 8 小节</span>
+              <span>109 击 · 均力 63.7</span>
+            </div>
+            <div>
+              <div class="dl-tags">
+                <span class="dl-tag">ride_bright + 松响弦军鼓变体</span>
+                <span class="dl-tag vel">力度 30–90</span>
+              </div>
+              <p class="dl-desc">
+                Ride 骨架间穿插松响弦军鼓（<code>snare_off</code>）与通鼓。Bar 8 走 <code>solo_break_entry</code>，首拍底鼓与 Splash 齐落，第 2 拍脚踩镲，<code>2.64</code> 跨鼓边与底鼓接入，军鼓落在 <code>3.33 / 3.67</code> 引出独奏。
+              </p>
+            </div>
+            <button class="play-chip" data-cue="solo_entry">▶ 1:04</button>
+          </div>
+
+          <div class="dl-row">
+            <div class="dl-head">
+              <strong>⑥ Solo A · 即兴 A</strong>
+              <span>1:05 – 1:20 · 8 小节</span>
+              <span>113 击 · 均力 67.9</span>
+            </div>
+            <div>
+              <div class="dl-tags">
+                <span class="dl-tag">solo_groove 断拍留白 + 双定制对话</span>
+                <span class="dl-tag vel">力度 31–93</span>
+              </div>
+              <p class="dl-desc">
+                Bar 4 钢琴右手让出后两拍，低音继续走，鼓组用军鼓 → 高通鼓 → 松响弦军鼓 → 落地通鼓应答。Bar 5 首拍只留底鼓。Bar 6 用 Ride Bell 打正拍，跨鼓边答前三个反拍，最后换开镲、军鼓与底鼓。
+              </p>
+            </div>
+            <button class="play-chip" data-cue="solo_trade">▶ 1:11</button>
+          </div>
+
+          <div class="dl-row">
+            <div class="dl-head">
+              <strong>⑦ Solo B · 即兴 B</strong>
+              <span>1:20 – 1:34 · 8 小节</span>
+              <span>109 击 · 均力 68.8</span>
+            </div>
+            <div>
+              <div class="dl-tags">
+                <span class="dl-tag">solo_groove 高能应答 + 军鼓卷音</span>
+                <span class="dl-tag vel">力度 35–90</span>
+              </div>
+              <p class="dl-desc">
+                第 6 小节军鼓随钢琴震音渐强，第 7 小节底鼓与吊镲同落，留出空间给钢琴独奏。最后一小节由深色 Ride 与军鼓接回摇摆节拍。
+              </p>
+            </div>
+            <button class="play-chip" data-cue="solo_trem">▶ 1:30</button>
+          </div>
+
+          <div class="dl-row">
+            <div class="dl-head">
+              <strong>⑧ Reprise A · 主题再现 A'</strong>
+              <span>1:34 – 1:49 · 8 小节</span>
+              <span>114 击 · 均力 67.3</span>
+            </div>
+            <div>
+              <div class="dl-tags">
+                <span class="dl-tag">深色 Ride → 明亮 Ride</span>
+                <span class="dl-tag vel">力度 34–95</span>
+              </div>
+              <p class="dl-desc">
+                第 53 小节由深色 Ride 和鼓边带回单音主题，第 54 小节换亮 Ride，钢琴出现第一组双音，底鼓与军鼓加切分。第 55 小节双音更密，最后两小节随低音上行推向第二次副歌。
+              </p>
+            </div>
+            <button class="play-chip" data-cue="reprise_blues">▶ 1:37</button>
+          </div>
+
+          <div class="dl-row is-peak">
+            <div class="dl-head">
+              <strong>⑨ Bridge B2 · 华彩桥段 B2</strong>
+              <span>1:49 – 2:03 · 8 小节</span>
+              <span>107 击 · 均力 74.8 ★</span>
+            </div>
+            <div>
+              <div class="dl-tags">
+                <span class="dl-tag">减密通透 bridge_groove（避让高音区）</span>
+                <span class="dl-tag vel">力度 37–98</span>
+              </div>
+              <p class="dl-desc">
+                <strong>钢琴与鼓的分工</strong>　第三小节首拍 Crash、军鼓与底鼓齐落，第 2、4 拍用 Ride 托住锁手和弦，第 3 拍敲 Ride Bell，末尾补第二片 Crash。
+                第六小节后半，钢琴四音短句和军鼓、高低通鼓交错，停拍后用高音旋律引回终段。
+              </p>
+            </div>
+            <button class="play-chip" data-cue="b2_climax">▶ 1:58</button>
+          </div>
+
+          <div class="dl-row">
+            <div class="dl-head">
+              <strong>⑩ C' · Coda（终结与尾声）</strong>
+              <span>2:03 – 2:31 · 13 小节</span>
+              <span>155 击 · 均力 67.8</span>
+            </div>
+            <div>
+              <div class="dl-tags">
+                <span class="dl-tag">终曲同步 → tag_groove → 尾奏渐隐</span>
+                <span class="dl-tag vel">力度 31–96</span>
+              </div>
+              <p class="dl-desc">
+                Bar 4（<code>2:10</code>）B7b9 上六次齐击，前五下 Ride Bell 与跨鼓边交替，末击换军鼓、开镲与底鼓。Bar 7–9 在 <code>0.64 / 2.0</code> 底军齐击托住三重 Tag。Bar 11–13 保留轻底鼓，风铃分别点在第 79 小节一次、第 81 小节两次。
+              </p>
+            </div>
+            <button class="play-chip" data-cue="outro_bling">▶ 2:23</button>
+          </div>
+        </div>
+
+        <h3 id="ch3-3"><span class="sec-num">3.3</span>关键钢鼓节奏锁定节点</h3>
+        <div class="grid-2">
+          <div id="cue-head_a1_stop" class="info-card">
+            <h4>Head A1 急停重启 &amp; 0:20 军鼓对话</h4>
+            <p><code>0:13</code> 起听，第 8 小节约 13.56 秒处踩镲闷停，留出约 0.70 秒给钢琴加花。第 4 拍后半重启，<code>0:20</code> 以幽灵音与军鼓三连音接入 Head A2。</p>
+            <button class="play-chip" data-cue="head_a1_stop">▶ 0:13 急停重启</button>
+            <button class="play-chip" data-cue="head_a1_begun">▶ 0:20 军鼓对话</button>
+          </div>
+          <div id="cue-solo_trade" class="info-card">
+            <h4>Solo A 鼓手应答 &amp; 1:15 高低对答</h4>
+            <p><code>1:11</code> 钢琴右手弹完前两拍，后两拍由军鼓与通鼓应答，左手低音继续走。<code>1:15</code> Ride Bell 与跨鼓边呼应钢琴的高低双音。</p>
+            <button class="play-chip" data-cue="solo_trade">▶ 1:11 鼓手应答</button>
+            <button class="play-chip" data-cue="solo_dingdong">▶ 1:15 节奏对答</button>
+          </div>
+          <div id="cue-solo_trem" class="info-card">
+            <h4>震音卷音 + Bridge B2 齐击与通鼓过门</h4>
+            <p><code>1:30</code> 军鼓卷音顺着钢琴震音落到吊镲上。<code>1:53</code> 鼓组齐击托起锁手和弦，<code>1:58</code> 钢琴四音与军鼓、通鼓交错。</p>
+            <button class="play-chip" data-cue="solo_trem">▶ 1:30 震音卷音</button>
+            <button class="play-chip" data-cue="b2_block">▶ 1:53 同步齐击</button>
+            <button class="play-chip" data-cue="b2_climax">▶ 1:58 通鼓过门</button>
+          </div>
+          <div id="cue-outro_tap" class="info-card">
+            <h4>2:10 终曲三连音同步 &amp; 尾奏卸力</h4>
+            <p><code>2:10</code> B7 转入 B7b9，钢琴与鼓组在后两拍齐奏两组三连音。曲末 3 小节保留轻底鼓，风铃先点一次，最后一小节再响两次。</p>
+            <button class="play-chip" data-cue="outro_tap">▶ 2:10 三连音同步</button>
+            <button class="play-chip" data-seek="144.35" data-end="151.56">▶ 2:24 尾奏渐隐</button>
+          </div>
+        </div>
+
+        <h3 id="ch3-4"><span class="sec-num">3.4</span>鼓手四肢物理模型（drummer.mjs）</h3>
+        <p>
+          所有 1,061 次鼓击统一经过独立鼓手人性化引擎（预设 <code>warm_swing</code>），在 <strong>0.64 Swing 网格</strong>之上施加四肢微差与物理约束：
+        </p>
+        <ul class="clean-list">
+          <li>
+            <strong>① 四肢独立 Pocket 微时差</strong>
+            左脚踩镲略抢（<code>-2 ms</code>），底鼓、Ride 和手打踩镲贴拍（<code>+2 ms</code>）。后两者的跳拍再延 <code>11 ms</code>、力度减 <code>6</code>。军鼓拖拍 <code>+13 ms</code>，幽灵音（力度 ≤ 44）延至 <code>+16 ms</code>，通鼓取军鼓延迟的 <code>0.85×</code>。
+          </li>
+          <li>
+            <strong>② 快速过门的强弱交替</strong>
+            军鼓与通鼓分组记录上次击打。同组间隔 <code>≤ 0.58 拍</code> 时切换强弱，弱击力度 <code>-6</code>、延后 <code>3.5 ms</code>，强击力度 <code>+4</code>、提前 <code>1.5 ms</code>，消除机械连击感。
+          </li>
+          <li>
+            <strong>③ 齐击微错位（Unison Flam Spread）</strong>
+            原始网格上与前一击相差 <code>&lt; 0.02 拍</code> 时，后一击叠加 <code>±6 ms</code> 微错位。吊镲的基础偏移为 <code>+6.2 ms</code>。全部击打另加 <code>±6.5 ms</code> 起音抖动与 <code>±5.5</code> 力度微调。
+          </li>
+          <li>
+            <strong>④ 共享乐队呼吸 + 两手物理防穿帮</strong>
+            钢琴与鼓组共享 <code>rubato.mjs</code> 呼吸曲线与尾声平方渐慢。Lint 排除底鼓与脚踩镲，在 <code>0.02 拍</code> 窗口内统计手打声部，全曲未检出三手同击。
+          </li>
+        </ul>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- CHAPTER 4: MIXING, REAL AMBIENCE & ACOUSTIC AUDIT -->
+      <!-- =================================================================== -->
+      <section id="ch4" class="chapter">
+        <div class="chapter-head">
+          <span class="ch-num">04</span>
+          <h2>混音矩阵、实录环境声融合与实测频谱验收</h2>
+        </div>
+
+        <p class="lead">
+          8 条干声分轨里，钢琴负责旋律与低音，七件鼓共用同一个木屋声场。
+          <strong>轻奏时听清琴槌，强奏时保留圆润的高音。让鼓带着律动从独奏过渡到第二次副歌，让房间的余韵留在乐句之间。</strong>
+        </p>
+
+        <h3 id="ch4-1"><span class="sec-num">4.1</span>架构分工：VST3 效果器 vs 自研 Python DSP</h3>
+        <div class="grid-2">
+          <div class="info-card">
+            <h4>6 个原生 VST3 插件（核心音色塑形）</h4>
+            <p>
+              通道基础均衡（<code>TDR Nova</code>）、分件与总线染色压缩（<code>TDR Molotok</code> Alpha/Sigma 模式）、
+              透明平行压缩（<code>TDR Kotelnikov</code>），以及三级并联空间混响（<code>Dragonfly ER</code>、<code>Dragonfly Room</code>、含 <code>ducking</code> 的 <code>TAL-Reverb-4</code>）。
+            </p>
+          </div>
+          <div class="info-card">
+            <h4>自研 Python DSP（路由、定制处理与母带）</h4>
+            <p>
+              <code>src/mix/dynamics.py</code> 在钢琴压缩后做四段动态均衡，另处理鼓峰值、房间混响闪避和两条推子曲线。
+              <code>mixer.py</code> 汇总乐器与三路空间返回，加入风声和壁炉后做 <strong>4 倍过采样真峰值限幅</strong>。参数都在 <code>mix.yaml</code>。
+            </p>
+          </div>
+        </div>
+
+        <h3 id="ch4-2"><span class="sec-num">4.2</span>立体声舞台声像分布（乐器与环境声对齐 3D 场景）</h3>
+        <p>
+          声像摆位遵循近场真实乐队排布，并将背景环境声的左右定位与 3D 场景中的左侧壁炉、中央偏右雪窗严格对应：
+        </p>
+        <div class="stage-diagram" aria-label="立体声舞台声像分布图">
+          <div class="stage-node" style="left:33%;top:16%;"><div class="sn-name">Hi-Tom 高通</div><div class="sn-pan">左 -0.18</div></div>
+          <div class="stage-node" style="left:52%;top:16%;"><div class="sn-name">Kick 底鼓</div><div class="sn-pan">正中 0.00</div></div>
+          <div class="stage-node" style="left:72%;top:16%;"><div class="sn-name">Crashes &amp; 风铃</div><div class="sn-pan">微右 +0.10</div></div>
+          <div class="stage-node" style="left:16%;top:39%;"><div class="sn-name">Hi-Hat 踩镲</div><div class="sn-pan">左 -0.28</div></div>
+          <div class="stage-node" style="left:41%;top:41%;"><div class="sn-name">Snare 军鼓</div><div class="sn-pan">微左 -0.08</div></div>
+          <div class="stage-node" style="left:85%;top:39%;"><div class="sn-name">Lo-Tom 落地通</div><div class="sn-pan">右 +0.22</div></div>
+          <div class="stage-node is-amb" style="left:15%;top:66%;"><div class="sn-name">实录壁炉声</div><div class="sn-pan">左 -0.24</div></div>
+          <div class="stage-node is-amb" style="left:66%;top:56%;"><div class="sn-name">窗外随机风声</div><div class="sn-pan">右 +0.24</div></div>
+          <div class="stage-node" style="left:86%;top:66%;"><div class="sn-name">Ride 叮叮镲</div><div class="sn-pan">右 +0.26</div></div>
+          <div class="stage-node is-piano" style="left:43%;top:71%;"><div class="sn-name">Grand Piano 三角钢琴</div><div class="sn-pan">微左 -0.07 · 主角</div></div>
+          <div class="stage-axis"><span>◀ 偏左 (L)</span><span>舞台中心 (C)</span><span>偏右 (R) ▶</span></div>
+        </div>
+
+        <h3 id="ch4-3"><span class="sec-num">4.3</span>钢琴、7 件鼓与三级并联混响调参逻辑</h3>
+        <div class="mix-why-list">
+          <div class="mix-why">
+            <h4>钢琴的木质共鸣与触键细节 <span class="mix-tag">WarmJazz + Nova + Kotelnikov + Dynamic EQ</span></h4>
+            <p>
+              <strong>琴身与声像</strong>　保留 WarmJazz 的 <code>215 Hz +1 dB</code> 琴身共鸣和力度低通。B4 到 C♯5 共用的 C5 采样在渲染时仅将左声道延迟约 0.78 ms，整组衰减 1.5 dB，减轻折成单声道时的抵消。<br />
+              <strong>基础音色</strong>　轻微饱和后，Nova 在 350 Hz、1.85 kHz、3.4 kHz 分别调节 −1.5、+2.4、+0.6 dB，在 5.2 kHz 加 +3.5 dB 高架。Kotelnikov 用 1.5:1 压缩比、28 ms 起音和 76% 湿声。<br />
+              <strong>随触键变化的均衡</strong>　每 3 ms 检测一次双声道能量，平滑插值。260–720 Hz 堆积时最多收 2.4 dB，880–1430 Hz 的高音基频突出时最多收 1.9 dB。<br />
+              <strong>旋律与强音</strong>　1.35–4.65 kHz 的增益随力度从 +4.4 dB 降至 +0.85 dB，轻触的起音可再补最多 1.15 dB。2.7–5.4 kHz 的尖峰单独控制，3 ms 起音、92 ms 释放，最多收 2.7 dB。四个频段并行工作，增益值指各支路的范围。
+            </p>
+            <button class="play-chip" data-seek="7.28" data-end="15.10">▶ 0:07 轻奏的琴槌</button>
+            <button class="play-chip" data-seek="114.6" data-end="121.4">▶ 1:55 高八度强奏</button>
+          </div>
+
+          <div class="mix-why">
+            <h4>鼓组齐击与主题再现 <span class="mix-tag">Nova + Molotok + Peak Control</span></h4>
+            <p>
+              底鼓削 330 Hz、提 78 Hz，军鼓保留 205 Hz 木腔和 3.4 kHz 鼓棒细节。开镲力度乘 0.89，踩镲和 Ride 的高架分别设为 10.5 kHz +1.9 dB、10 kHz +2.1 dB。<br />
+              <strong>重击</strong>　七轨经 Molotok 平行压缩（mode 0.72，干声 55%）后，独立控制超过 −10 dBFS 附近的峰值。前瞻 2 ms，释放 38 ms，最多收 4 dB，减轻齐击对钢琴延音的影响。<br />
+              <strong>过渡</strong>　1:32.10–1:38.15 单独推近深色 Ride 所在的鼓总线，最高 +4.1 dB，亮 Ride 接手后回到原位。音乐推子在主题再现时最高 +1.55 dB，副歌前的过门最低 −1.05 dB。<br />
+              <strong>连听第 53–66 小节</strong>　按乐谱分段测量解码 MP3。第 53–54、55–58、59–60、61–66 小节的积分响度分别为 <code>−16.52 → −15.53 → −13.89 → −13.32 LUFS</code>。
+            </p>
+            <button class="play-chip" data-seek="89" data-end="116.4">▶ 1:29 独奏收尾到第二次副歌</button>
+          </div>
+
+          <div class="mix-why">
+            <h4>房间混响随琴槌起落 <span class="mix-tag">Dragonfly ER/Room + TAL-Reverb-4</span></h4>
+            <p>
+              木墙早反射返回为 −4.7 dB。房间预延迟 27 ms，尾长 1.15 s，低切 155 Hz，早期与后期阻尼分别为 3.6 和 2.4 kHz。<br />
+              钢琴 880 Hz–4.3 kHz 驱动房间侧链，用 5 ms 起音、90 ms 释放，最多退让 2.2 dB，让余韵在句间浮现。板式混响保留 <code>ducking=18%</code>，风声和壁炉沿用独立的淡入淡出。
+            </p>
+          </div>
+        </div>
+
+        <h3 id="ch4-4"><span class="sec-num">4.4</span>真实环境声融合与母带声学实测验收</h3>
+        <div id="cue-intro_bloom" class="mix-why" style="margin-bottom:16px;">
+          <h4>窗外冷风与室内炉火的三层空间处理 <span class="mix-tag">PD Field Audio + OU Wind + Sidechain Duck</span></h4>
+          <p>
+            <strong>空间定位</strong>　右侧的风声先起，左侧的炉火随后靠近。乐队进来后，让两者与钢琴、鼓组共享木屋的早反射。<br />
+            ① <strong>室内的炉火</strong>　左侧壁炉采用实录 <code>fireplace_crackle_pd.ogg</code>，以 1.4 秒交叉淡化拼接随机片段，保留木柴噼啪声，轻收尖锐的爆点。<br />
+            ② <strong>窗外的风</strong>　右侧窗风的声像为 <code>+0.24</code>。开头先听到风，再听到壁炉。结尾风声先退，留给炉火更长的淡出时间。<br />
+            ③ <strong>共享房间混响</strong>　环境声送入 <code>cabin_er</code> 和 <code>cabin_room</code>。乐队起奏后，环境声平滑退让，最多降低 <code>3.2 dB</code>。最后留出 <code>1.15 s</code> 纯环境声。<br />
+            <strong>母带</strong>　前两小节音乐从 −8 dB 淡入。乐队与环境声合并后再做 4 倍过采样真峰值限幅，WAV 实测 −1.50 dBTP，MP3 解码后实测 −1.29 dBTP。
+          </p>
+          <button class="play-chip" data-cue="intro_bloom">▶ 0:00 试听实录壁炉与开篇淡入</button>
+          <button class="play-chip" data-seek="142" data-end="151.56" data-label="2:22 尾奏与 1.15s 纯净壁炉风声收口">▶ 2:22 试听尾奏环境声收口</button>
+        </div>
+
+        <p>下表汇总成品实测数据。频谱取第 65–68 小节（按 132 BPM 计时），对解码后的左右声道分别做 Welch 功率谱估计，使用 8192 点 Hann 窗、50% 重叠。各频段功率占比按双声道平均谱计算。</p>
+        <div class="table-wrap" style="margin-bottom:0;">
+          <table class="param-table">
+            <colgroup>
+              <col style="width:23%;" />
+              <col style="width:18%;" />
+              <col style="width:23%;" />
+              <col style="width:36%;" />
+            </colgroup>
+            <thead>
+              <tr>
+                <th>观测指标</th>
+                <th>测量范围</th>
+                <th>实测结果</th>
+                <th>测量说明与听感</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>琴身与低音泛音 · 200–500 Hz</td>
+                <td class="mono">B2 · 65–68 小节</td>
+                <td class="mono">19.9%</td>
+                <td>这个频段包含低音泛音与琴身共鸣，比例同时受音符和混响影响。</td>
+              </tr>
+              <tr>
+                <td>高音与镲片 · 3–7 kHz</td>
+                <td class="mono">B2 · 65–68 小节</td>
+                <td class="mono">1.7%</td>
+                <td>钢琴只在尖峰出现时收高频。镲片的高架保留轻重击之间的明暗差别。</td>
+              </tr>
+              <tr>
+                <td>触键与旋律 · 1.5–3 kHz</td>
+                <td class="mono">B2 · 65–68 小节</td>
+                <td class="mono">5.0%（钢琴湿声 7.9%）</td>
+                <td>轻奏时补足琴槌细节，高音强奏时自动减少增益。</td>
+              </tr>
+              <tr>
+                <td>钢琴全声部段落平均力度范围</td>
+                <td class="mono">全曲 10 个段落</td>
+                <td class="mono">64.2–83.0</td>
+                <td>钢琴短暂回落，Ride 持续托住第二遍主题。</td>
+              </tr>
+              <tr>
+                <td>钢琴音符与鼓击</td>
+                <td class="mono">全曲 81 小节</td>
+                <td class="mono">1,575 键 / 1,061 击</td>
+                <td>另有 152 条 CC64 踏板事件，独立于钢琴音符计数。</td>
+              </tr>
+              <tr>
+                <td>成品 MP3 响度与真峰值</td>
+                <td class="mono">解码全曲 · 151.56 s</td>
+                <td class="mono">-15.18 LUFS / -1.29 dBTP</td>
+                <td>先解码再做四倍插值检测。另测得 WAV 母带真峰值为 −1.50 dBTP。</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- =================================================================== -->
+      <!-- CHAPTER 5: 6 UNIVERSAL LESSONS FOR AGENTIC AI MUSIC ENGINEERING -->
+      <!-- =================================================================== -->
+      <section id="ch5" class="chapter">
+        <div class="chapter-head">
+          <span class="ch-num">05</span>
+          <h2>用 Agentic AI Coding 做音乐编曲的 6 条通用经验</h2>
+        </div>
+
+        <p class="lead">
+          这首圣诞爵士只是起点。把<strong>「符号乐谱 + SFZ 源头包络 + 演奏物理引擎 + 自动化音乐 Lint + 声明式 VST3 混音」</strong>跑通后，
+          这套范式可以平滑推广到 <strong>Lo-fi、流行、古典室内乐、电子 Synthwave、影视 BGM 乃至游戏自适应配乐</strong>等任意流派：
+        </p>
+
+        <div class="takeaways">
+          <div class="takeaway">
+            <div class="tk-idx">01</div>
+            <div>
+              <h4>先用参考乐谱 / MIDI 锚定律动骨架，别让 AI 凭空猜节奏</h4>
+              <p>无论爵士切分、拉丁律动还是流行鼓点，大模型凭空手写极易落进呆板的平均网格。先解析真实参考对齐核心节奏骨架，再让 AI 展开和声、配器与变奏，作品质感会瞬间迈上一个台阶。</p>
+            </div>
+          </div>
+
+          <div class="takeaway">
+            <div class="tk-idx">02</div>
+            <div>
+              <h4>把“写谱（作曲）”和“演奏（表演）”在架构上彻底解耦</h4>
+              <p>乐谱层只表达干净的乐理意图，把滚奏、拖拍、呼吸气口、防糊踏板以及钢琴×鼓多轨联动的动态弧线抽成可插拔的演奏引擎——换流派、调松弛度或同步拉伸全乐队起伏都变成参数切换，工程高度可复用。</p>
+            </div>
+          </div>
+
+          <div class="takeaway">
+            <div class="tk-idx">03</div>
+            <div>
+              <h4>音色问题优先在源头塑形（减密 + ADSR / 滤波），不要全靠后期 EQ 硬修</h4>
+              <p>高频刺耳、声部打架或环境声发假，往往不是混音台拉一条 EQ 就能治本的。先在编曲层裁剪冗余复音并做好声部避让，再在 SFZ 采样层调校 <code>ADSR</code> 包络与力度/键位低通滤波，最后辅以真实无版权环境采样、共享房间混响与侧链闪避，混音只需轻量微调即可自然耐听。</p>
+            </div>
+          </div>
+
+          <div class="takeaway">
+            <div class="tk-idx">04</div>
+            <div>
+              <h4>把软件工程的 Lint 与自动化验收搬进音乐制作全链路</h4>
+              <p>MIDI 体检检查手型跨度、声部交叉与加花叠音，混音验收核对响度、真峰值和相位相关性。再把段落频谱与试听对在一起，逐处判断哪些是需要修正的碰撞，哪些是有意保留的爵士色彩。</p>
+            </div>
+          </div>
+
+          <div class="takeaway">
+            <div class="tk-idx">05</div>
+            <div>
+              <h4>人负责审美拍板，AI 负责把“听感直觉”翻译成精确工程参数</h4>
+              <p>无论是“停顿太长”“高音太尖”“钢琴缺木质暖感”还是“环境声像白噪”，高效人机协作的核心不是让 AI 替人决定好不好听，而是让人用直觉提需求，由 AI 快速翻译成复音减密、毫秒偏移、ADSR/滤波曲线、采样交叉拼接与 VST3 参数，小步快跑迭代。</p>
+            </div>
+          </div>
+
+          <div class="takeaway">
+            <div class="tk-idx">06</div>
+            <div>
+              <h4>高级感来自“留白、对比与对话”，任何流派都适用</h4>
+              <p>无论写管弦乐、电子乐还是爵士乐，决定耐听度的从来不是音符密度或昂贵插件，而是清晰的段落能量曲线、乐器之间的频段避让与留白互答，以及克制精准的收放设计——代码恰恰最擅长把这种宏观结构与多轨协作管得明明白白。</p>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Sticky Bottom Audio Audition Dock -->
+  <div class="audio-dock">
+    <div class="audio-dock-inner">
+      <div class="dock-controls">
+        <button id="bdPlayBtn" class="dock-play" title="播放 / 暂停"><span id="bdPlayIcon">▶</span></button>
+        <button id="bdStopBtn" class="dock-stop" title="停止片段">■ 停止</button>
+      </div>
+      <div class="dock-center">
+        <div class="dock-meta">
+          <div id="bdNowTitle" class="dock-now">Jingle Bell Rock · D Major Swing 132 BPM</div>
+          <div class="dock-right-meta">
+            <span id="bdNowChord">Bar 1 · Dmaj9</span>
+            <span><span id="bdCur">0:00</span> / <span id="bdDur">2:31</span></span>
+          </div>
+        </div>
+        <input id="bdSeekBar" type="range" min="0" max="151.56" step="0.05" value="0" aria-label="试听进度条" />
+      </div>
+      <div class="dock-opts">
+        <label title="播放完高亮片段后自动暂停，取消勾选则继续往后播放">
+          <input id="bdAutoPause" type="checkbox" checked />
+          片段播完暂停
+        </label>
+        <a id="dockMvBtn" href="index.html" class="btn-ghost" style="padding:6px 12px;font-size:12px;">在氛围空间中查看此秒</a>
+      </div>
+    </div>
+  </div>
+
+  <script src="web/data/song_data.js"></script>
+  <script src="web/js/i18n_breakdown.js"></script>
+  <script src="web/js/breakdown.js"></script>
+</body>
+</html>

@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Jingle Bell Rock · 冬夜壁炉爵士氛围空间</title>
+  <link rel="stylesheet" href="web/styles/theme.css" />
+  <style>
+    body {
+      overflow: hidden;
+      height: 100vh;
+      width: 100vw;
+      user-select: none;
+    }
+
+    #mvCanvas {
+      position: fixed;
+      inset: 0;
+      z-index: 0;
+      display: block;
+      touch-action: none;
+    }
+
+    /* The opening shot stays visible while WebGL creates the set. */
+    #roomStill {
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+      pointer-events: none;
+      transition: opacity .42s ease, visibility .42s;
+    }
+    #roomStill img { width: 100%; height: 100%; object-fit: cover; }
+    #roomStill.ready { visibility: hidden; opacity: 0; }
+
+    /* A warm print tint and a static grain tile. No full-frame blur passes. */
+    .cinema-vignette, .cinema-grain {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+    }
+    .cinema-vignette {
+      z-index: 2;
+      background:
+        radial-gradient(ellipse at 48% 47%, #ffbc6508 12%, #cf722204 51%, #30130e24 75%, #15090788 109%),
+        linear-gradient(#1407065e, transparent 18%, transparent 82%, #18080568);
+    }
+    .cinema-grain {
+      z-index: 3;
+      opacity: .075;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='170' height='170'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.91' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='.8 0 0 0 .14 .69 0 0 0 .06 .6 0 0 0 .04 0 0 0 0 .85'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+    }
+
+    .ico {
+      width: 15px;
+      height: 15px;
+      display: block;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.85;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      flex-shrink: 0;
+    }
+    .ico-sm { width: 13px; height: 13px; }
+    .ico-fill { fill: currentColor; stroke: none; }
+
+    /* Single-row minimalist Top Bar (Brand | Compact Telemetry | Icon Toolbar) */
+    .mv-topbar {
+      position: fixed;
+      top: clamp(12px, 2.7vh, 28px);
+      left: 2.6vw;
+      right: 2.6vw;
+      z-index: 30;
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 10px;
+      pointer-events: none;
+      transition: opacity 0.32s ease, transform 0.32s ease;
+    }
+    .mv-topbar > * { pointer-events: auto; }
+    .topbar-left { justify-self: start; }
+    .topbar-center { justify-self: center; }
+    .topbar-right { justify-self: end; display: flex; align-items: center; gap: clamp(7px, 1.15vw, 22px); }
+    .brand-chip, .camera-picker summary, .btn-breakdown {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      color: #fff1d8;
+      text-shadow: 0 1px 12px #160805;
+      white-space: nowrap;
+    }
+    .brand-title { font: italic 24px Georgia, var(--font-serif); letter-spacing: -.6px; }
+    .live-dot { width: 7px; height: 7px; border-radius: 50%; background: #d0a063; }
+    .is-playing .live-dot { background: #ffdf93; box-shadow: 0 0 12px #ffc164; }
+    .dock-collapsed .topbar-center { visibility: hidden; }
+
+    /* Ultra-slim Single-Line Telemetry Pill with Harmonic-Function Color System */
+    .telemetry-pill {
+      --hf-color: #fcd34d;
+      --hf-bg: rgba(251, 191, 36, 0.16);
+      --hf-border: rgba(251, 191, 36, 0.36);
+      --hf-glow: rgba(251, 191, 36, 0.22);
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 5px 14px;
+      border-radius: var(--radius-pill);
+      background:
+        radial-gradient(ellipse at 78% 50%, var(--hf-bg), transparent 64%),
+        rgba(30, 8, 12, 0.84);
+      border: 1px solid var(--hf-border);
+      box-shadow: 0 8px 26px rgba(0, 0, 0, 0.46), 0 0 22px var(--hf-glow);
+      transition: border-color 0.34s ease, box-shadow 0.34s ease, background 0.34s ease;
+    }
+    .telemetry-pill[data-hfunc="T"] {
+      --hf-color: #fcd34d;
+      --hf-bg: rgba(251, 191, 36, 0.16);
+      --hf-border: rgba(251, 191, 36, 0.38);
+      --hf-glow: rgba(251, 191, 36, 0.20);
+    }
+    .telemetry-pill[data-hfunc="S"] {
+      --hf-color: #5eead4;
+      --hf-bg: rgba(45, 212, 191, 0.15);
+      --hf-border: rgba(94, 234, 212, 0.38);
+      --hf-glow: rgba(45, 212, 191, 0.20);
+    }
+    .telemetry-pill[data-hfunc="D"] {
+      --hf-color: #ff914d;
+      --hf-bg: rgba(249, 115, 22, 0.18);
+      --hf-border: rgba(251, 146, 60, 0.44);
+      --hf-glow: rgba(249, 115, 22, 0.26);
+    }
+    .telemetry-pill[data-hfunc="SD"] {
+      --hf-color: #fb7185;
+      --hf-bg: rgba(244, 63, 94, 0.18);
+      --hf-border: rgba(251, 113, 133, 0.44);
+      --hf-glow: rgba(244, 63, 94, 0.26);
+    }
+    .telemetry-pill[data-hfunc="M"] {
+      --hf-color: #d8b4fe;
+      --hf-bg: rgba(192, 132, 252, 0.17);
+      --hf-border: rgba(216, 180, 254, 0.42);
+      --hf-glow: rgba(192, 132, 252, 0.24);
+    }
+    .sec-name {
+      font-family: var(--font-mono);
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--gold-soft);
+      white-space: nowrap;
+    }
+    .bar-badge {
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      color: #fde68a;
+      background: rgba(185, 28, 28, 0.42);
+      border: 1px solid rgba(251, 191, 36, 0.30);
+      padding: 1px 7px;
+      border-radius: var(--radius-pill);
+      white-space: nowrap;
+    }
+    .chord-box {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding-left: 10px;
+      border-left: 1px solid rgba(240, 196, 124, 0.24);
+    }
+    .chord-func {
+      font-size: 10px;
+      font-weight: 700;
+      line-height: 1;
+      padding: 3px 6px;
+      border-radius: var(--radius-pill);
+      color: var(--hf-color);
+      background: var(--hf-bg);
+      border: 1px solid var(--hf-border);
+      letter-spacing: 0.3px;
+      white-space: nowrap;
+      cursor: help;
+      transition: color 0.28s ease, background 0.28s ease, border-color 0.28s ease;
+    }
+    .chord-main {
+      font-family: var(--font-mono);
+      font-size: 16px;
+      font-weight: 700;
+      color: var(--hf-color);
+      text-shadow: 0 0 14px var(--hf-glow);
+      transition: color 0.28s ease, text-shadow 0.28s ease;
+    }
+    .chord-next {
+      font-family: var(--font-mono);
+      font-size: 11px;
+      color: var(--text-muted);
+      opacity: 0.82;
+      transition: color 0.28s ease;
+    }
+
+    .camera-picker { position: relative; }
+    .camera-picker summary {
+      cursor: pointer;
+      list-style: none;
+      min-height: 40px;
+      font-size: 14px;
+    }
+    .camera-picker summary::-webkit-details-marker { display: none; }
+    .camera-picker summary::after {
+      content: "";
+      width: 6px;
+      height: 6px;
+      border: solid currentColor;
+      border-width: 0 1px 1px 0;
+      transform: translateY(-2px) rotate(45deg);
+    }
+    .cam-group {
+      position: absolute;
+      top: calc(100% + 6px);
+      right: 0;
+      padding: 6px;
+      min-width: 156px;
+      border-radius: 13px;
+      background: #23140ff7;
+      border: 1px solid var(--border-warm);
+      box-shadow: 0 8px 24px #16070380;
+      max-height: calc(100dvh - 90px);
+      overflow: auto;
+    }
+    .cam-btn, .lang-opt, .icon-btn {
+      display: inline-flex;
+      justify-content: center;
+      align-items: center;
+      background: transparent;
+      border: none;
+      color: #f5e5cf;
+      cursor: pointer;
+    }
+    .cam-btn {
+      width: 100%;
+      display: flex;
+      gap: 10px;
+      height: 37px;
+      padding: 0 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      justify-content: flex-start;
+      white-space: nowrap;
+    }
+    .cam-btn.active { color: #ffdd9c; background: #df9c4626; }
+    .cam-btn:hover, .icon-btn:hover, .lang-opt:hover { background: #fbc1711c; }
+    .camera-picker summary:hover, .btn-breakdown:hover, .icon-btn.active { color: #ffd799; }
+    .icon-btn { width: 36px; height: 36px; border-radius: 50%; }
+    .topbar-right .ico { width: 17px; height: 17px; }
+    .lang-switch { display: inline-flex; padding: 2px; gap: 2px; border-radius: 22px; }
+    .lang-opt { font-family: var(--font-sans); color: #d6c3ae; font-size: 13px; padding: 5px 9px; border-radius: 20px; }
+    .lang-opt.active { color: #ffdb94; font-weight: 700; }
+    .btn-breakdown { font-size: 14px; min-height: 38px; }
+
+    /* Collapsible Bottom Dock + Minimal Icon Handle & Restore Pill */
+    .mv-dock {
+      position: fixed;
+      left: 20px;
+      right: 20px;
+      bottom: 14px;
+      z-index: 20;
+      max-width: 1140px;
+      margin: 0 auto;
+      padding: 10px 16px 10px;
+      border-radius: var(--radius-lg);
+      background: rgba(28, 7, 12, 0.86);
+      border: 1px solid rgba(240, 196, 124, 0.28);
+      box-shadow: var(--shadow-warm);
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      will-change: transform, opacity;
+      transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
+    }
+    body.dock-collapsed .mv-dock {
+      transform: translateY(calc(100% + 28px));
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .dock-collapse-tab {
+      position: absolute;
+      top: -22px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 48px;
+      height: 22px;
+      border-radius: 10px 10px 0 0;
+      border: 1px solid rgba(240, 196, 124, 0.28);
+      border-bottom: none;
+      background: rgba(34, 8, 13, 0.90);
+      color: var(--gold);
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.16s ease, color 0.16s ease;
+    }
+    .dock-collapse-tab:hover { background: rgba(159, 18, 42, 0.90); color: #fffbeb; }
+
+    .dock-restore-pill {
+      display: flex;
+      align-items: center;
+      position: fixed;
+      bottom: max(21px, env(safe-area-inset-bottom));
+      z-index: 22;
+      left: 50%;
+      transform: translate(-50%, 105px);
+      width: min(640px, 92vw);
+      gap: 14px;
+      padding: 9px 18px 9px 10px;
+      background: #1c110eee;
+      border: 1px solid #ffd59645;
+      border-radius: 40px;
+      box-shadow: 0 7px 28px #16080470;
+      opacity: 0;
+      visibility: hidden;
+      transition: transform .3s ease, opacity .25s ease;
+    }
+    body.dock-collapsed:not(.theater-mode):not(.on-cover) .dock-restore-pill {
+      transform: translate(-50%, 0);
+      visibility: visible;
+      opacity: 1;
+    }
+    .mini-play-btn, .restore-expand-btn {
+      color: #ffebcd;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      height: 36px;
+      cursor: pointer;
+      border: 0;
+      background: none;
+      white-space: nowrap;
+    }
+    .mini-play-btn { flex: none; width: 36px; border-radius: 50%; color: #352015; background: #f5d69e; }
+    .mini-play-btn:hover { background: #ffe5b8; }
+    .mini-play-btn .ico { width: 17px; height: 17px; }
+    .restore-expand-btn { order: 3; border-left: 1px solid #ffd59640; padding-left: 14px; height: 25px; }
+    .restore-expand-btn:hover { color: #ffcd7b; }
+    .restore-time { white-space: nowrap; font: 13px var(--font-mono); color: #eddac3; min-width: 96px; }
+    .mini-scrub { flex: 1; min-width: 0; position: relative; height: 36px; }
+    .mini-scrub canvas, .mini-scrub input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; }
+    .mini-scrub input { opacity: 0; cursor: pointer; }
+    .mini-scrub:focus-within { outline: 1px solid #f7d39d; outline-offset: 3px; }
+
+    .instruments-row {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .piano-shell { position: relative; }
+    .legend-dots-float {
+      position: absolute;
+      top: -6px;
+      right: 6px;
+      z-index: 4;
+      display: flex;
+      gap: 5px;
+      padding: 2px 6px;
+      border-radius: var(--radius-pill);
+      background: rgba(24, 6, 10, 0.90);
+      border: 1px solid rgba(240, 196, 124, 0.22);
+    }
+    .dot { width: 6px; height: 6px; border-radius: 50%; display: block; cursor: help; }
+
+    .piano-keyboard {
+      position: relative;
+      height: 38px;
+      width: 100%;
+      border-radius: 7px;
+      overflow: hidden;
+      background: #170609;
+      border: 1px solid rgba(240, 196, 124, 0.24);
+    }
+    #pianoCanvas { display: block; width: 100%; height: 100%; }
+
+    /* Compact 7-Piece Jazz Drum Pads (Abbr only, sleek & clean) */
+    .drum-kit { display: flex; align-items: center; gap: 5px; }
+    .drum-pad {
+      width: 38px;
+      height: 38px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(240, 196, 124, 0.22);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      overflow: hidden;
+    }
+    .drum-pad .dp-glow {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle, rgba(251, 191, 36, 0.80), rgba(220, 38, 38, 0.12) 70%, transparent);
+      opacity: 0;
+      pointer-events: none;
+    }
+    .drum-pad.active { border-color: rgba(254, 240, 138, 0.92); transform: scale(1.06); }
+    .drum-pad .dp-abbr { font-family: var(--font-mono); font-size: 10.5px; font-weight: 700; color: var(--gold-soft); z-index: 1; }
+
+    /* Waveform Scrubber */
+    .wave-wrap { position: relative; width: 100%; height: 36px; cursor: pointer; }
+    #waveCanvas { display: block; border-radius: 6px; }
+    .wave-hover-tip {
+      position: absolute;
+      top: -26px;
+      transform: translateX(-50%);
+      padding: 2px 8px;
+      border-radius: var(--radius-pill);
+      background: rgba(34, 8, 13, 0.95);
+      border: 1px solid var(--border-strong);
+      color: var(--gold-soft);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      white-space: nowrap;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.12s ease;
+    }
+
+    /* Compact Section Strip */
+    .section-strip { display: flex; gap: 4px; overflow-x: auto; }
+    .sec-pill {
+      flex: 1 0 auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3px 6px;
+      border-radius: 6px;
+      border: 1px solid rgba(240, 196, 124, 0.14);
+      background: rgba(255, 255, 255, 0.03);
+      color: var(--text-muted);
+      font-family: var(--font-mono);
+      font-size: 10.5px;
+      cursor: pointer;
+      transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+    }
+    .sec-pill:hover { border-color: rgba(251, 191, 36, 0.45); color: var(--text-main); }
+    .sec-pill.active {
+      border-color: var(--amber-bright);
+      background: linear-gradient(135deg, rgba(185, 28, 28, 0.50), rgba(217, 119, 6, 0.28));
+      color: var(--gold-soft);
+    }
+
+    /* Controls */
+    .controls-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+    .ctrl-left, .ctrl-right { display: flex; align-items: center; gap: 7px; }
+    .btn-play {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      border: 1px solid rgba(254, 240, 138, 0.78);
+      background: linear-gradient(135deg, #dc2626, #d97706);
+      color: #fffbeb;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      box-shadow: 0 4px 18px rgba(220, 38, 38, 0.48);
+      transition: transform 0.14s ease;
+    }
+    .btn-play:hover { transform: scale(1.06); }
+    .btn-mini {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      border: 1px solid rgba(240, 196, 124, 0.22);
+      background: rgba(255, 255, 255, 0.04);
+      color: var(--text-sub);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: border-color 0.14s ease, color 0.14s ease, background 0.14s ease;
+    }
+    .btn-mini:hover { border-color: var(--border-strong); color: var(--text-main); }
+    .btn-mini.active { border-color: var(--amber); color: var(--amber-bright); background: rgba(185, 28, 28, 0.34); }
+    .time-readout { font-family: var(--font-mono); font-size: 12px; color: var(--gold-soft); margin-left: 4px; }
+    .time-readout span.sep { color: var(--text-muted); margin: 0 3px; }
+    .vol-wrap { display: flex; align-items: center; gap: 6px; color: var(--text-sub); }
+    #volSlider { width: 76px; accent-color: #dc2626; cursor: pointer; }
+
+    /* Opening title over the darker side of the set. */
+    .welcome-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 40;
+      display: flex;
+      align-items: center;
+      padding: 0 7vw;
+      background:
+        radial-gradient(ellipse 48% 42% at 17% 50%, #160905ba, transparent 92%),
+        linear-gradient(94deg, #150c0970, #180d0a30 36%, transparent 61%);
+      transition: opacity .6s ease, visibility .6s;
+    }
+    .welcome-overlay.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+    .welcome-lang {
+      position: absolute;
+      top: clamp(14px, 4.3vh, 44px);
+      right: 4vw;
+      background: #1b100b9c;
+      border: 1px solid #eddfba54;
+    }
+    .welcome-lang .lang-opt { font-size: 14px; padding: 4px 13px; }
+    .welcome-lang .lang-opt.active { background: #edcb94; color: #30180d; }
+    .welcome-kicker {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      color: #f6cf98;
+      font-size: clamp(13px,1.12vw,19px);
+      letter-spacing: .28em;
+      margin-bottom: clamp(12px,2.8vh,32px);
+      text-transform: uppercase;
+    }
+    .welcome-kicker::before { content: ""; width: 3.6vw; height: 1px; background: #d5a870; }
+    .welcome-title {
+      margin: 0;
+      font: italic 400 5.7vw/1.09 Georgia, var(--font-serif);
+      letter-spacing: -.035em;
+      color: #fff0cd;
+      text-shadow: 0 2px 24px #1c0f07ce;
+    }
+    .welcome-meta {
+      margin-top: clamp(10px,2.4vh,25px);
+      font: clamp(13px,1.2vw,21px) Georgia, var(--font-sans);
+      letter-spacing: .105em;
+      color: #efdfca;
+    }
+    .welcome-actions { display: flex; gap: clamp(20px,2.4vw,42px); align-items: center; margin-top: clamp(24px,5.5vh,58px); }
+    .btn-start-big {
+      border: 0;
+      padding: .93em 1.8em;
+      border-radius: 40px;
+      font-size: clamp(15px,1.19vw,20px);
+      background: #f5d49a;
+      color: #2b170d;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      letter-spacing: .08em;
+      transition: transform .18s ease, background .18s ease;
+    }
+    .btn-start-big:hover { transform: translateY(-2px); background: #ffe6b3; }
+    .welcome-lg { font-size: clamp(14px,1.11vw,18px); letter-spacing: .075em; }
+
+    .on-cover .mv-topbar, .on-cover .mv-dock, .dock-collapsed .mv-dock,
+    .theater-mode .mv-dock, .theater-mode .topbar-left, .theater-mode .topbar-center,
+    .theater-mode .topbar-right > :not(#theaterBtn) { visibility: hidden; }
+    .theater-mode #theaterBtn { transition: opacity .35s; margin-left: auto; }
+    .theater-mode .topbar-right > :not(#theaterBtn) { display: none; }
+    .theater-mode.theater-idle #theaterBtn:not(:focus-visible) { opacity: 0; }
+    .theater-mode.theater-idle #mvCanvas { cursor: none !important; }
+
+    /* Seamless Full-Screen Breakdown Overlay (keeps MV <audio> alive with ZERO pause!) */
+    .breakdown-overlay {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      visibility: hidden;
+      background: #12080a;
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(14px);
+      transition: opacity 0.24s ease, transform 0.24s ease;
+    }
+    body.breakdown-open .breakdown-overlay {
+      visibility: visible;
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0);
+    }
+    #breakdownFrame {
+      width: 100%;
+      height: 100%;
+      border: none;
+      display: block;
+      background: #12080a;
+    }
+
+    @media (max-width: 1120px) {
+      .mv-topbar { grid-template-columns: auto auto auto; justify-content: space-between; }
+    }
+    @media (max-width: 1060px) {
+      .mv-topbar { grid-template-columns: auto 1fr; }
+      .topbar-center { display: none; }
+    }
+    @media (max-width: 960px) {
+      .instruments-row { grid-template-columns: minmax(0,1fr); }
+      .drum-kit { justify-content: space-between; }
+    }
+    @media (max-width: 700px) {
+      .mv-topbar { left: 12px; right: 12px; }
+      .topbar-left { display: none; }
+      .topbar-right { width: 100%; grid-column: 1 / -1; gap: 4px; }
+      .camera-picker { margin-right: auto; min-width: 0; }
+      .camera-picker summary { max-width: 100%; }
+      #currentCamera { overflow: hidden; text-overflow: ellipsis; }
+      .camera-picker summary::after { flex-shrink: 0; }
+      .cam-group { left: 0; right: auto; }
+      .cam-btn { height: 43px; }
+      .topbar-right .lang-opt { padding: 6px; }
+      .topbar-right .btn-breakdown { font-size: 13px; gap: 5px; }
+      .dock-restore-pill { padding: 6px 10px 6px 6px; gap: 9px; }
+      .restore-time { min-width: 0; font-size: 11px; }
+      .restore-expand-btn { gap: 4px; padding-left: 9px; font-size: 12px; }
+      .mv-dock { left: 8px; right: 8px; padding: 9px; }
+      .ctrl-left, .ctrl-right { gap: 4px; }
+      .controls-row { flex-wrap: wrap; gap: 5px; }
+      .drum-pad { width: 12%; height: 32px; }
+      .time-readout { font-size: 11px; }
+      #volSlider { width: 58px; }
+      .section-strip { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); }
+      .sec-pill { padding: 4px 0; }
+    }
+    @media (max-aspect-ratio: 94/100) {
+      .welcome-overlay { align-items: flex-end; padding: 0 6.5vw max(8vh,32px);
+        background: linear-gradient(transparent 39%,#13090920 50%,#160c08aa 73%,#160c08c9 95%); }
+      .welcome-title { font-size: 11.6vw; }
+      .welcome-kicker { letter-spacing: .18em; gap: 10px; margin-bottom: 12px; }
+      .welcome-kicker::before { width: 32px; }
+      .welcome-actions { margin-top: 30px; gap: 22px; }
+      .btn-start-big { font-size: 14px; padding: 14px 19px; }
+      .welcome-lg { font-size: 13px; letter-spacing: .03em; }
+    }
+    @media (max-width: 460px) {
+      #navBreakdownText, #panelLabel { display: none; }
+      #navBreakdownBtn, .restore-expand-btn { width: 34px; justify-content: center; }
+    }
+    @media (max-width: 420px) {
+      .controls-row { justify-content: center; }
+      .welcome-actions { gap: 15px; }
+      .btn-start-big { padding: 14px 16px; }
+    }
+    @media (max-width: 359px) {
+      .camera-picker summary { font-size: 12px; gap: 6px; }
+      .camera-picker summary .ico { display: none; }
+      .welcome-actions { gap: 10px; }
+      .welcome-lg { gap: 6px; font-size: 12px; }
+      .btn-start-big { font-size: 13px; padding: 14px 12px; letter-spacing: .025em; }
+    }
+    @media (max-height: 450px) {
+      .welcome-actions { margin-top: 20px; gap: 18px; }
+      .btn-start-big { padding: 12px 18px; }
+      .mv-dock { bottom: 8px; gap: 4px; }
+      .instruments-row { grid-template-columns: minmax(0, 1fr) auto; }
+      .drum-pad { width: min(5.4vw, 36px); }
+      .cam-group { max-height: calc(100dvh - 76px); }
+      .cam-btn { height: 33px; }
+    }
+  </style>
+</head>
+<body class="on-cover dock-collapsed">
+  <canvas id="mvCanvas"></canvas>
+  <picture id="roomStill" aria-hidden="true">
+    <source media="(max-aspect-ratio: 94/100)" srcset="web/cover-tall.webp" />
+    <img src="web/cover-wide.webp" fetchpriority="high" alt="" />
+  </picture>
+  <div class="cinema-vignette"></div>
+  <div class="cinema-grain"></div>
+  <audio id="mvAudio" src="Jingle_Bell_Rock_Final.mp3" preload="auto"></audio>
+
+  <!-- Minimal Welcome Overlay -->
+  <div id="welcomeOverlay" class="welcome-overlay">
+    <div class="welcome-card">
+      <div class="lang-switch welcome-lang" role="group" aria-label="Language / 语言切换">
+        <button class="lang-opt active" data-set-lang="zh">中</button>
+        <button class="lang-opt" data-set-lang="en">EN</button>
+      </div>
+      <div id="welcomeKicker" class="welcome-kicker">冬夜壁炉爵士</div>
+      <h1 class="welcome-title">Jingle Bell Rock</h1>
+      <div id="welcomeMeta" class="welcome-meta">D 大调 · 132 BPM · 2:31</div>
+      <div class="welcome-actions">
+        <button id="startMvBtn" class="btn-start-big">
+          <svg class="ico ico-fill" viewBox="0 0 24 24"><polygon points="6,4 20,12 6,20"/></svg>
+          <span id="startBtnText">开启氛围</span>
+        </button>
+        <a id="welcomeBreakdownBtn" href="breakdown.html" class="btn-breakdown welcome-lg" title="查看技术制作拆解文档">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          <span id="welcomeBreakdownText">制作拆解</span>
+        </a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Minimal Single-Row Top Bar -->
+  <header class="mv-topbar">
+    <div class="topbar-left">
+      <div class="brand-chip" title="冬夜壁炉爵士氛围空间">
+        <span class="live-dot"></span>
+        <span class="brand-title">Jingle Bell Rock</span>
+      </div>
+    </div>
+
+    <div class="topbar-center">
+      <div id="telemetryPill" class="telemetry-pill" data-hfunc="T" aria-label="实时曲式、小节与和声功能">
+        <span id="hudSectionTitle" class="sec-name">Intro</span>
+        <span id="hudBarBadge" class="bar-badge">1 / 81</span>
+        <div class="chord-box">
+          <span id="hudChordFunc" class="chord-func" title="主功能 (I / vi / iii) · 温暖归属">主</span>
+          <span id="hudChordMain" class="chord-main">Dmaj9</span>
+          <span id="hudChordNext" class="chord-next">→ Bm9</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <details class="camera-picker" id="cameraMenu">
+        <summary>
+          <svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+          <span id="currentCamera">自动运镜</span>
+        </summary>
+      <div class="cam-group" role="group" aria-label="视角切换">
+        <button class="cam-btn active" data-cam="auto" title="自动运镜">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M23 7l-7 5 7 5V7z"/><rect x="1" y="5" width="15" height="14" rx="2" ry="2"/></svg>
+        </button>
+        <button class="cam-btn" data-cam="wide" title="全景视角">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+        </button>
+        <button class="cam-btn" data-cam="hearth" title="壁炉视角">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M12 2c.5 4.2-3 6-3 10a5 5 0 0 0 10 0c0-3.2-2.2-5.6-3.2-7.5-.4 1.8-1.4 2.8-2.3 3.2C14.2 5.4 13.5 3.6 12 2z"/></svg>
+        </button>
+        <button class="cam-btn" data-cam="piano" title="钢琴视角">
+          <svg class="ico" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="7" y1="5" x2="7" y2="13"/><line x1="12" y1="5" x2="12" y2="13"/><line x1="17" y1="5" x2="17" y2="13"/><line x1="9.5" y1="13" x2="9.5" y2="19"/><line x1="14.5" y1="13" x2="14.5" y2="19"/></svg>
+        </button>
+        <button class="cam-btn" data-cam="tree" title="圣诞树视角">
+          <svg class="ico" viewBox="0 0 24 24"><polygon points="12 2 5 11 9 11 4 18 20 18 15 11 19 11 12 2"/><line x1="12" y1="18" x2="12" y2="22"/></svg>
+        </button>
+        <button class="cam-btn" data-cam="window" title="雪窗视角">
+          <svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/><line x1="3" y1="12" x2="21" y2="12"/></svg>
+        </button>
+        <button class="cam-btn" data-cam="lounge" title="沙发视角">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M4 10V7a3 3 0 0 1 3-3h10a3 3 0 0 1 3 3v3M6 20v-2m12 0v2M6 14v-2a2 2 0 0 0-4 0v4a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-4a2 2 0 0 0-4 0v2z"/></svg>
+        </button>
+        <button class="cam-btn" data-cam="bar" title="吧台视角">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M3 9h14v5a5 5 0 0 1-5 5H8a5 5 0 0 1-5-5zM17 10h2a2.5 2.5 0 0 1 0 5h-2M8 3C6 4 10 5 8 6m5-3c-2 1 2 2 0 3M3 21h15"/></svg>
+        </button>
+        <button class="cam-btn" data-cam="entry" title="玄关视角">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M3 21h18M5 21V3h14v18M9 7h6v5H9z"/><circle cx="15" cy="16" r=".6"/></svg>
+        </button>
+        <button class="cam-btn" data-cam="free" title="自由漫游（拖拽旋转 / 滚轮缩放 / 右键平移 / WASD+QE）">
+          <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
+        </button>
+      </div>
+      </details>
+
+      <button id="theaterBtn" class="icon-btn" title="影院模式 (T)">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+      </button>
+
+      <div class="lang-switch" role="group" aria-label="Language / 语言切换">
+        <button class="lang-opt active" data-set-lang="zh">中</button>
+        <button class="lang-opt" data-set-lang="en">EN</button>
+      </div>
+
+      <a id="navBreakdownBtn" href="breakdown.html" class="btn-breakdown" title="查看完整技术制作拆解">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+        <span id="navBreakdownText">制作拆解</span>
+      </a>
+    </div>
+  </header>
+
+  <!-- Minimal Floating Restore Pill when Bottom Dock is Collapsed -->
+  <div id="dockRestorePill" class="dock-restore-pill">
+    <button id="miniPlayBtn" class="mini-play-btn" title="播放 / 暂停 (Space)">
+      <span id="miniPlayIcon"><svg class="ico ico-sm ico-fill" viewBox="0 0 24 24"><polygon points="6,4 20,12 6,20"/></svg></span>
+    </button>
+    <div class="mini-scrub">
+      <canvas id="miniWave" width="720" height="72" aria-hidden="true"></canvas>
+      <input id="miniSeek" type="range" min="0" max="100" step="0.1" value="0" aria-label="播放进度" />
+    </div>
+    <button id="dockExpandBtn" class="restore-expand-btn" aria-controls="mvDock" title="展开控制面板 (H)">
+      <span id="panelLabel">演奏面板</span>
+      <svg class="ico" viewBox="0 0 24 24"><polyline points="18 15 12 9 6 15"/></svg>
+    </button>
+    <span id="miniTimeReadout" class="restore-time"><span id="miniTime">0:00</span> · <span id="miniChord" style="color:#fcd34d">Dmaj9</span></span>
+  </div>
+
+  <!-- Collapsible Bottom Live Instrument & Transport Dock -->
+  <footer id="mvDock" class="mv-dock">
+    <button id="dockCollapseBtn" class="dock-collapse-tab" title="隐藏控制面板 (H)">
+      <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+    </button>
+
+    <div class="instruments-row">
+      <div class="piano-shell">
+        <div class="legend-dots-float" aria-label="声部配色">
+          <i class="dot" style="background:#fef08a" title="主旋律"></i>
+          <i class="dot" style="background:#f59e0b" title="复音 / 和声"></i>
+          <i class="dot" style="background:#7dd3fc" title="加花 / 32分 / 颤音"></i>
+          <i class="dot" style="background:#ef4444" title="左手低音 / Comping"></i>
+        </div>
+        <div class="piano-keyboard">
+          <canvas id="pianoCanvas"></canvas>
+        </div>
+      </div>
+
+      <div class="drum-kit" aria-label="7件爵士鼓实时触发">
+        <div class="drum-pad" title="底鼓 Kick"><div class="dp-glow"></div><span class="dp-abbr">KCK</span></div>
+        <div class="drum-pad" title="军鼓 Snare"><div class="dp-glow"></div><span class="dp-abbr">SNR</span></div>
+        <div class="drum-pad" title="踩镲 Hi-Hat"><div class="dp-glow"></div><span class="dp-abbr">HH</span></div>
+        <div class="drum-pad" title="叮叮镲 Ride"><div class="dp-glow"></div><span class="dp-abbr">RDE</span></div>
+        <div class="drum-pad" title="高通 Hi-Tom"><div class="dp-glow"></div><span class="dp-abbr">HT</span></div>
+        <div class="drum-pad" title="低通 Lo-Tom"><div class="dp-glow"></div><span class="dp-abbr">LT</span></div>
+        <div class="drum-pad" title="吊镲 Crashes"><div class="dp-glow"></div><span class="dp-abbr">CYM</span></div>
+      </div>
+    </div>
+
+    <div class="wave-wrap">
+      <div id="waveHoverTip" class="wave-hover-tip">0:00</div>
+      <canvas id="waveCanvas"></canvas>
+    </div>
+
+    <div id="sectionStrip" class="section-strip"></div>
+
+    <div class="controls-row">
+      <div class="ctrl-left">
+        <button id="playToggleBtn" class="btn-play" title="播放 / 暂停 (Space)">
+          <span id="playIcon"><svg class="ico ico-fill" viewBox="0 0 24 24"><polygon points="6,4 20,12 6,20"/></svg></span>
+        </button>
+        <button id="back5Btn" class="btn-mini" title="快退 5s (←)">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="11 19 2 12 11 5 11 19"/><polygon points="22 19 13 12 22 5 22 19"/></svg>
+        </button>
+        <button id="fwd5Btn" class="btn-mini" title="快进 5s (→)">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="13 19 22 12 13 5 13 19"/><polygon points="2 19 11 12 2 5 2 19"/></svg>
+        </button>
+        <button id="loopBtn" class="btn-mini" title="单曲循环">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><polyline points="17 1 21 5 17 9"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><polyline points="7 23 3 19 7 15"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+        </button>
+        <div class="time-readout">
+          <span id="curTime">0:00</span><span class="sep">/</span><span id="totTime">2:31</span>
+        </div>
+      </div>
+      <div class="ctrl-right">
+        <div class="vol-wrap">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+          <input id="volSlider" type="range" min="0" max="1" step="0.02" value="0.9" aria-label="音量" />
+        </div>
+        <button id="helpBtn" class="btn-mini" style="cursor:help" title="左键拖拽旋转 · 滚轮缩放 · 右键/Shift平移 · WASD/QE 移动 · Space 播放 · H 折叠面板 · T 影院">
+          <svg class="ico ico-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+        </button>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Seamless Full-Screen Breakdown View (Continuous Zero-Pause Audio Host) -->
+  <div id="breakdownOverlay" class="breakdown-overlay" aria-hidden="true">
+    <iframe id="breakdownFrame" title="技术制作拆解文档"></iframe>
+  </div>
+
+  <script src="web/data/song_data.js"></script>
+  <script src="web/js/mv_player.js"></script>
+  <script defer src="web/vendor/three.min.js"></script>
+</body>
+</html>

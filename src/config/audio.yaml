@@ -1,0 +1,16 @@
+# 全局音频渲染与混音基础规范（零 DAW 管线）
+sample_rate: 48000
+bit_depth: 24
+channels: 2
+block_size: 512
+
+# sfizz 渲染参数
+sfizz:
+  quality: 2          # 重采样质量 (0-10，2 为默认均衡值)
+  polyphony: 128      # 爵士钢琴踩延音踏板时建议 >= 128
+  tail_seconds: 3.0   # MIDI 结束后保留延音与自然衰减尾音
+
+# 混音与母带目标规范（爵士流派保留较大动态范围）
+mastering:
+  target_lufs: -16.0  # 爵士/原声推荐 -16 到 -14 LUFS，避免过度压扁动态
+  true_peak_db: -1.0  # 防削波安全余量

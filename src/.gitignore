@@ -1,0 +1,24 @@
+# Build & release outputs (MIDI, stems, masters, packaged zips)
+build/
+release/
+
+# Large downloaded audio assets & binaries (reproducible via assets/manifest.yaml)
+assets/_downloads/
+assets/_installers/
+assets/bin/
+assets/vst3/
+assets/sfz/
+assets/amp_models/
+
+# Local machine overrides
+config/*.local.yaml
+*.local.yaml
+
+# Python / OS artifacts
+__pycache__/
+*.py[cod]
+.venv/
+.runtime/
+venv/
+.DS_Store
+Thumbs.db

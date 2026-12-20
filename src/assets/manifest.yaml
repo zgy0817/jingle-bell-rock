@@ -1,0 +1,125 @@
+# 音频资产与免费 VST3 清单（用于新环境一键复现与后续音源升级）
+
+installed:
+  engines:
+    - id: sfizz
+      version: "1.2.3"
+      format: "CLI (sfizz_render.exe + sfizz.dll)"
+      license: "BSD-2-Clause"
+      target: "assets/bin/"
+      url: "https://github.com/sfztools/sfizz/releases/download/1.2.3/sfizz-1.2.3-win64.zip"
+
+  sfz_instruments:
+    - id: salamander_drumkit
+      role: "drums"
+      version: "v1.0.0 (compact OGG)"
+      license: "CC-BY-SA-3.0"
+      target: "assets/sfz/salamander_drumkit/"
+      url: "https://github.com/studiorack/salamander-drumkit/releases/download/v1.0.0/salamander-drumkit-compact.zip"
+      local_patch: "已将 Salamander Drumkit.sfz 中 default_path=OH\\ 修正为 default_path=Samples\\"
+
+    - id: salamander_grand_piano
+      role: "piano"
+      version: "v3.0.0 (compact OGG)"
+      license: "CC-BY-3.0"
+      target: "assets/sfz/salamander_grand_piano/"
+      url: "https://github.com/studiorack/salamander-grand-piano/releases/download/v3.0.0/salamander-grand-piano-compact.zip"
+
+    - id: eguitar_fsbs_jazz
+      role: "guitar"
+      version: "2026-08-07 (SFZ+FLAC)"
+      license: "CC0-1.0"
+      target: "assets/sfz/eguitar_fsbs_jazz/"
+      url: "https://github.com/freepats/electric-guitar-FSBS-jazz/releases/download/2026-08-07/EGuitarFSBS-jazz-SFZ+FLAC-20260807.7z"
+
+  vst3_effects:
+    - id: tdr_nova
+      version: "2.2.3"
+      role: "Dynamic EQ"
+      target: "assets/vst3/TDR Nova.vst3"
+      url: "https://www.tokyodawn.net/labs/Nova/2.2.3/TDR%20Nova%20(no%20installer).zip"
+
+    - id: tdr_kotelnikov
+      version: "1.6.7"
+      role: "Mastering / Bus Compressor"
+      target: "assets/vst3/TDR Kotelnikov.vst3"
+      url: "https://www.tokyodawn.net/labs/Kotelnikov/1.6.7/TDR%20Kotelnikov%20(no%20installer).zip"
+
+    - id: tdr_molotok
+      version: "1.0.7"
+      role: "Character Compressor"
+      target: "assets/vst3/TDR Molotok.vst3"
+      url: "https://www.tokyodawn.net/labs/Molotok/1.0.7/TDR%20Molotok%20(no%20installer).zip"
+
+    - id: dragonfly_reverb
+      version: "3.2.10"
+      role: "Room / EarlyReflections / Plate / Hall Reverb"
+      license: "GPL-3.0"
+      target: "assets/vst3/Dragonfly*.vst3"
+      url: "https://github.com/michaelwillis/dragonfly-reverb/releases/download/3.2.10/dragonfly-reverb-3.2.10-win64.zip"
+
+    - id: tal_reverb_4
+      version: "latest"
+      role: "Vintage Plate Reverb"
+      target: "assets/vst3/TAL-Reverb-4.vst3"
+      url: "https://tal-software.com/downloads/plugins/install_TAL-Reverb-4.zip"
+
+    - id: airwindows_consolidated
+      version: "2026-12-13 (DAWPlugin)"
+      role: "Tape Saturation / Console Glue / Limiting Suite"
+      license: "MIT / GPL-3.0"
+      target: "assets/vst3/Airwindows Consolidated.vst3"
+      url: "https://github.com/baconpaul/airwin2rack/releases/download/DAWPlugin/AirwindowsConsolidated-2026-12-13-c20efdd-Windows.zip"
+
+  ambience_samples:
+    - id: fireplace_crackle_pd
+      role: "Cozy Cabin Open Fireplace Ambience (Real Field Recording)"
+      source: "Wikimedia Commons / PDSounds #303 (Artist: ezwa)"
+      license: "Public Domain (PD-author, zero copyright restrictions, no attribution required)"
+      target: "assets/ambience/fireplace_crackle_pd.ogg"
+      url: "https://upload.wikimedia.org/wikipedia/commons/d/d8/Dry_grass_burning_in_open_fireplace.ogg"
+
+  optional_installers:
+    - id: neural_amp_modeler
+      version: "v0.8.2"
+      role: "Guitar Amp Modeler (Windows Installer)"
+      license: "MIT"
+      target: "assets/_installers/nam/"
+      url: "https://github.com/sdatkinson/NeuralAmpModelerPlugin/releases/download/v0.8.2/NeuralAmpModeler-v0.8.2-win.zip"
+
+# 效果不满意时的进阶升级清单（按需拉取，改 config/plugins.yaml 即可无缝切换）
+upgrade_candidates:
+  drums:
+    - name: "Virtuosity Drums (SFZ, 1.23 GB)"
+      reason: "波士顿实录当代爵士鼓，6 组独立麦克风位，原声爵士听感天花板"
+      url: "https://versilian-studios.com/Distro/Virtuosity_Drums_v0.925.zip"
+    - name: "Swirly Drums (SFZ, ~1.6 GB)"
+      reason: "Karoryfer 免费鼓刷(Brushes)专用库，支持军鼓扫刷与轻爵士"
+      url: "https://github.com/sfzinstruments/karoryfer.swirly-drums"
+    - name: "Salamander Drumkit Full (SFZ+FLAC, 257 MB)"
+      reason: "当前鼓组的无损全量版"
+      url: "https://github.com/studiorack/salamander-drumkit/releases/download/v1.0.0/salamander-drumkit.zip"
+
+  piano:
+    - name: "Salamander Grand Piano Full (SFZ+FLAC, 714 MB)"
+      reason: "当前钢琴的无损 24-bit 全量版"
+      url: "https://github.com/studiorack/salamander-grand-piano/releases/download/v3.0.0/salamander-grand-piano.zip"
+    - name: "UprightPianoKW (SFZ+FLAC, 32 MB)"
+      reason: "温暖复古的 Kawai 立式钢琴，非常适合爵士小酒馆/Lo-fi"
+      url: "http://freepats.zenvoid.org/Piano/UprightPianoKW/UprightPianoKW-SFZ+FLAC-20220221.7z"
+    - name: "NoiseAsh Sweetcase (VST3)"
+      reason: "免费经典 70s Rhodes 爵士电钢"
+      url: "https://noiseash.com/sweetcase/"
+
+  guitar:
+    - name: "Quiet Music Solaris GTR Lite (VST3)"
+      reason: "Ibanez 半空心电吉他采样，原生木质暖色"
+      url: "https://quietmusic.eu/solaris-gtr-lite"
+    - name: "FreePats EGuitar FSBS Direct (SFZ+FLAC)"
+      reason: "无箱头直录干声，适合直接进 NAM 接自定义 Fender/Polytone 清音模型"
+      url: "https://github.com/freepats/electric-guitar-FSBS-direct/releases/download/2022-09-11/EGuitarFSBS-direct-SFZ+FLAC-20220911.7z"
+
+  bass_optional:
+    - name: "Karoryfer Meatbass (SFZ)"
+      reason: "后续扩展爵士三重奏/四重奏时的免费开源 Upright Bass"
+      url: "https://shop.karoryfer.com/pages/free-samples"
